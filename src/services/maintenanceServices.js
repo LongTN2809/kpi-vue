@@ -17,5 +17,5 @@ export const maintenanceServices = {
         if (error) throw error
 
         return data
-    }
+    },
 }

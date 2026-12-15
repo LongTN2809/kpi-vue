@@ -1,0 +1,452 @@
+<!DOCTYPE html>
+<html lang="vi">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <title>Trắc nghiệm Lịch sử 3</title>
+    <style>
+        :root {
+            --bg: #f6f4ef;
+            --card: #fff;
+            --text: #1f2430;
+            --muted: #6b7280;
+            --line: #e2ded3;
+            --accent: #8a2b2b;
+            --accent-t: #fff;
+            --ok: #1d7a46;
+            --ok-bg: #e4f4ea;
+            --bad: #b3261e;
+            --bad-bg: #fbe6e4;
+            color-scheme: light;
+            box-sizing: border-box;
+            padding-top: env(safe-area-inset-top, 0px);
+            padding-bottom: env(safe-area-inset-bottom, 0px)
+        }
+
+        @media (prefers-color-scheme:dark) {
+            :root:not([data-theme="light"]) {
+                --bg: #16171b;
+                --card: #202228;
+                --text: #ecebe7;
+                --muted: #9aa0ab;
+                --line: #33363e;
+                --accent: #d96a6a;
+                --accent-t: #1a1a1a;
+                --ok: #5ccf8e;
+                --ok-bg: #183626;
+                --bad: #ff8a80;
+                --bad-bg: #3d1f1d;
+                color-scheme: dark
+            }
+        }
+
+        :root[data-theme="dark"] {
+            --bg: #16171b;
+            --card: #202228;
+            --text: #ecebe7;
+            --muted: #9aa0ab;
+            --line: #33363e;
+            --accent: #d96a6a;
+            --accent-t: #1a1a1a;
+            --ok: #5ccf8e;
+            --ok-bg: #183626;
+            --bad: #ff8a80;
+            --bad-bg: #3d1f1d;
+            color-scheme: dark
+        }
+
+        html {
+            scroll-padding-top: env(safe-area-inset-top, 0px)
+        }
+
+        * {
+            box-sizing: border-box
+        }
+
+        body {
+            margin: 0;
+            background: var(--bg);
+            color: var(--text);
+            font-family: "Segoe UI", system-ui, -apple-system, Roboto, Arial, sans-serif;
+            line-height: 1.55
+        }
+
+        .wrap {
+            max-width: 760px;
+            margin: 0 auto;
+            padding: 16px
+        }
+
+        header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 8px;
+            margin-bottom: 12px
+        }
+
+        h1 {
+            font-size: 1.15rem;
+            margin: 0;
+            color: var(--accent)
+        }
+
+        .btn {
+            font: inherit;
+            border: 1px solid var(--line);
+            background: var(--card);
+            color: var(--text);
+            padding: 9px 16px;
+            border-radius: 10px;
+            cursor: pointer
+        }
+
+        .btn:hover:not(:disabled) {
+            border-color: var(--accent)
+        }
+
+        .btn:disabled {
+            opacity: .4;
+            cursor: not-allowed
+        }
+
+        .btn.primary {
+            background: var(--accent);
+            color: var(--accent-t);
+            border-color: var(--accent);
+            font-weight: 600
+        }
+
+        .stats {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 8px;
+            margin-bottom: 12px
+        }
+
+        .stat {
+            background: var(--card);
+            border: 1px solid var(--line);
+            border-radius: 12px;
+            padding: 8px;
+            text-align: center
+        }
+
+        .stat b {
+            display: block;
+            font-size: 1.4rem
+        }
+
+        .stat span {
+            font-size: .78rem;
+            color: var(--muted)
+        }
+
+        .stat.ok b {
+            color: var(--ok)
+        }
+
+        .stat.bad b {
+            color: var(--bad)
+        }
+
+        .bar {
+            height: 6px;
+            background: var(--line);
+            border-radius: 6px;
+            overflow: hidden;
+            margin-bottom: 14px
+        }
+
+        .bar i {
+            display: block;
+            height: 100%;
+            width: 0;
+            background: var(--accent);
+            transition: width .25s
+        }
+
+        .card {
+            background: var(--card);
+            border: 1px solid var(--line);
+            border-radius: 16px;
+            padding: 20px
+        }
+
+        .qnum {
+            color: var(--muted);
+            font-size: .85rem;
+            margin-bottom: 6px
+        }
+
+        .q {
+            font-size: 1.1rem;
+            font-weight: 600;
+            margin: 0 0 16px
+        }
+
+        .opt {
+            display: flex;
+            gap: 12px;
+            width: 100%;
+            text-align: left;
+            font: inherit;
+            color: inherit;
+            background: var(--bg);
+            border: 1.5px solid var(--line);
+            border-radius: 12px;
+            padding: 12px 14px;
+            margin-bottom: 10px;
+            cursor: pointer
+        }
+
+        .opt:hover:not(:disabled) {
+            border-color: var(--accent)
+        }
+
+        .opt:disabled {
+            cursor: default
+        }
+
+        .opt .l {
+            flex: none;
+            width: 28px;
+            height: 28px;
+            border-radius: 50%;
+            background: var(--line);
+            display: grid;
+            place-items: center;
+            font-weight: 700;
+            font-size: .85rem
+        }
+
+        .opt.correct {
+            border-color: var(--ok);
+            background: var(--ok-bg)
+        }
+
+        .opt.correct .l {
+            background: var(--ok);
+            color: var(--accent-t)
+        }
+
+        .opt.wrong {
+            border-color: var(--bad);
+            background: var(--bad-bg)
+        }
+
+        .opt.wrong .l {
+            background: var(--bad);
+            color: var(--accent-t)
+        }
+
+        .fb {
+            margin-top: 6px;
+            padding: 12px 14px;
+            border-radius: 12px;
+            font-size: .95rem
+        }
+
+        .fb.ok {
+            background: var(--ok-bg);
+            color: var(--ok)
+        }
+
+        .fb.bad {
+            background: var(--bad-bg);
+            color: var(--bad)
+        }
+
+        .fb b {
+            color: var(--text)
+        }
+
+        .nav {
+            display: flex;
+            justify-content: space-between;
+            gap: 8px;
+            margin-top: 16px
+        }
+
+        .grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(36px, 1fr));
+            gap: 6px;
+            margin-top: 16px
+        }
+
+        .grid button {
+            font: inherit;
+            font-size: .8rem;
+            padding: 6px 0;
+            border-radius: 8px;
+            border: 1px solid var(--line);
+            background: var(--card);
+            color: var(--text);
+            cursor: pointer
+        }
+
+        .grid button.cur {
+            outline: 2px solid var(--accent)
+        }
+
+        .grid button.ok {
+            background: var(--ok);
+            color: var(--accent-t);
+            border-color: var(--ok)
+        }
+
+        .grid button.bad {
+            background: var(--bad);
+            color: var(--accent-t);
+            border-color: var(--bad)
+        }
+
+        .result {
+            text-align: center
+        }
+
+        .result .big {
+            font-size: 3rem;
+            font-weight: 800;
+            color: var(--accent)
+        }
+
+        .hidden {
+            display: none !important
+        }
+    </style>
+</head>
+
+<body>
+    <div class="wrap">
+        <header>
+            <h1>Ôn thi Lịch sử 3 · 90 câu</h1>
+            <button class="btn" id="restart">🔀 Làm lại (xáo trộn)</button>
+        </header>
+        <div class="stats">
+            <div class="stat ok"><b id="sOk">0</b><span>Đúng</span></div>
+            <div class="stat bad"><b id="sBad">0</b><span>Sai</span></div>
+            <div class="stat"><b id="sLeft">90</b><span>Chưa làm</span></div>
+        </div>
+        <div class="bar"><i id="prog"></i></div>
+
+        <div id="quiz">
+            <div class="card">
+                <div class="qnum" id="qnum"></div>
+                <p class="q" id="qtext"></p>
+                <div id="opts"></div>
+                <div id="fb"></div>
+            </div>
+            <div class="nav">
+                <button class="btn" id="prev">← Câu trước</button>
+                <button class="btn primary" id="next">Câu tiếp theo →</button>
+            </div>
+            <div class="grid" id="grid"></div>
+        </div>
+
+        <div id="result" class="card result hidden">
+            <div>Kết quả của bạn</div>
+            <div class="big" id="rScore"></div>
+            <p id="rText"></p>
+            <button class="btn primary" id="again">🔀 Làm lại với thứ tự mới</button>
+            <button class="btn" id="review">Xem lại bài</button>
+        </div>
+    </div>
+
+    <script>
+        const DATA = [{ "n": 1, "q": "Khái niệm nào là đúng về Sử học?", "o": ["Sử học là khoa học nghiên cứu về hoạt động của con người.", "Sử học là khoa học nghiên cứu về văn hóa của con người.", "Sử học là khoa học nghiên cứu về quá khứ của con người.", "Sử học là khoa học nghiên cứu về tiến hóa của con người."], "a": 2 }, { "n": 2, "q": "Một trong những yếu tố giúp chúng ta hội nhập thành công với khu vực và thế giới trong xu thế hiện nay là phải…", "o": ["Học tập về lịch sử thế giới.", "Giao lưu học hỏi về lịch sử.", "Hiểu biết sâu sắc về lịch sử.", "Tham gia diễn đàn lịch sử."], "a": 2 }, { "n": 3, "q": "Tổ chức quốc tế nào sau đây ghi danh các di sản vào danh sách Di sản thế giới?", "o": ["ASEAN.", "NATO.", "UNESCO.", "WTO."], "a": 2 }, { "n": 4, "q": "Những nền văn minh đầu tiên trên thế giới được hình thành vào khoảng nửa sau thiên niên kỉ thứ IV TCN ở khu vực nào dưới đây?", "o": ["Châu Âu và Tây Phi.", "Tây Âu và châu Mĩ.", "Châu Phi và Tây Á.", "Nam Mĩ và châu Đại Dương."], "a": 2 }, { "n": 5, "q": "Loại hình kiến trúc tiêu biểu nhất của người Ai Cập cổ đại là:", "o": ["Tháp Thạt Luổng.", "Kim Tự Tháp.", "Đấu trường Rô-ma.", "Vạn Lý Trường Thành."], "a": 1 }, { "n": 6, "q": "Phát minh nào trong cuộc Cách mạng công nghiệp đã tạo tiền đề cho sự ra đời và phát triển của ô tô, máy bay và thúc đẩy ngành khai thác dầu mỏ?", "o": ["Phương pháp nấu than cốc.", "Chế tạo ra hệ thống máy tự động.", "Phát minh động cơ đốt trong.", "Phương pháp luyện kim “pút-đinh”."], "a": 2 }, { "n": 7, "q": "Đặc điểm chung của các nền văn minh cổ trên đất nước Việt Nam là:", "o": ["Hình thành bên lưu vực của các con sông lớn.", "Có sự giao thoa giữa văn hóa bản địa và bên ngoài.", "Chịu ảnh hưởng từ nền văn hóa Trung Hoa.", "Lấy phát triển thương nghiệp làm kinh tế chính."], "a": 0 }, { "n": 8, "q": "Nội dung nào sau đây KHÔNG phải là cơ sở hình thành nền văn minh Đại Việt?", "o": ["Có cội nguồn từ các nền văn minh cổ xưa trên đất nước Việt Nam.", "Tiếp thu chọn lọc thành tựu của các nền văn minh bên ngoài.", "Nho giáo là tư tưởng chính thống trong suốt các triều đại phong kiến.", "Trải qua quá trình đấu tranh, củng cố độc lập dân tộc của quân và dân ta."], "a": 2 }, { "n": 9, "q": "Cuối thế kỉ XIX – đầu thế kỉ XX, các nước tư bản chủ nghĩa đã chuyển sang giai đoạn nào sau đây?", "o": ["Tự do cạnh tranh.", "Cải cách đất nước.", "Đế quốc chủ nghĩa.", "Chủ nghĩa phát xít."], "a": 2 }, { "n": 10, "q": "Nội dung nào sau đây là thách thức mà chủ nghĩa tư bản hiện đại phải đối mặt?", "o": ["Nguồn nhân công ngày càng cạn kiệt.", "Giao lưu kinh tế quốc tế ngày càng tăng.", "Mâu thuẫn xã hội ngày càng gia tăng.", "Sự ra đời các tổ chức liên kết khu vực."], "a": 2 }, { "n": 11, "q": "Cuộc Duy tân Minh Trị (1868) ở Nhật Bản và Cách mạng Tân Hợi (1911) ở Trung Quốc có điểm tương đồng nào sau đây?", "o": ["Cuộc cách mạng dân chủ tư sản triệt để.", "Cuộc cách mạng tư sản không triệt để.", "Cuộc chiến tranh giải phóng dân tộc.", "Giải quyết vấn đề ruộng đất cho nông dân."], "a": 1 }, { "n": 12, "q": "Sau Cách mạng tháng Mười Nga năm 1917, người đứng đầu Chính quyền Xô viết là ai?", "o": ["Lê-nin.", "Xta-lin.", "Pu-tin.", "Goóc-ba-chốp."], "a": 0 }, { "n": 13, "q": "Năm 1949, quốc gia nào sau đây lựa chọn con đường đi lên chủ nghĩa xã hội?", "o": ["Trung Quốc.", "Việt Nam.", "Triều Tiên.", "Cu-ba."], "a": 0 }, { "n": 14, "q": "Về mặt chính trị, sau khi hoàn thành xâm lược Đông Nam Á, các nước thực dân phương Tây đã thi hành chính sách gì?", "o": ["“Chia để trị”.", "“Ngu dân”.", "“Đồng hóa”.", "“Phản phong”."], "a": 0 }, { "n": 15, "q": "Trong những năm cuối thế kỉ XIX – đầu thế kỉ XX, nhân dân Việt Nam nổi dậy đấu tranh chống lại ách cai trị của thực dân nào?", "o": ["Anh.", "Pháp.", "Tây Ban Nha.", "Hà Lan."], "a": 1 }, { "n": 16, "q": "Mâu thuẫn bao trùm xã hội Đông Nam Á trong những năm cuối thế kỉ XIX – đầu thế kỉ XX là:", "o": ["Mâu thuẫn giữa nhân dân Đông Nam Á với thực dân xâm lược.", "Mâu thuẫn giữa giai cấp nông dân và địa chủ phong kiến.", "Mâu thuẫn giữa giai cấp tư sản với chính quyền thực dân.", "Mâu thuẫn giữa giai cấp vô sản với giai cấp tư sản."], "a": 0 }, { "n": 17, "q": "Trong lịch sử chống giặc ngoại xâm của dân tộc Việt Nam đến trước Cách mạng tháng Tám năm 1945, cuộc kháng chiến nào sau đây KHÔNG giành được thắng lợi?", "o": ["Kháng chiến chống quân Nam Hán của Ngô Quyền.", "Kháng chiến chống quân Thanh của Quang Trung.", "Kháng chiến chống quân Mông – Nguyên của nhà Trần.", "Kháng chiến chống quân Triệu của An Dương Vương."], "a": 3 }, { "n": 18, "q": "Trong cuộc kháng chiến chống Tống (1075 – 1077), kế sách “Tiên phát chế nhân” của Lý Thường Kiệt nhằm mục đích nào sau đây?", "o": ["Phô trương tiềm lực quân sự của Đại Việt.", "Chủ động tiến công để phá tan các căn cứ quân sự, hậu cần của địch, làm chậm bước chuẩn bị xâm lược của nhà Tống.", "Đập tan hoàn toàn âm mưu xâm lược của nhà Tống ngay trên đất Tống.", "Xây dựng căn cứ quân sự lâu dài trong lãnh thổ nhà Tống."], "a": 1 }, { "n": 19, "q": "Chiến thắng trên sông Bạch Đằng năm 938 của nhân dân Việt Nam có ý nghĩa to lớn là:", "o": ["Lần đầu tiên dân tộc ta giành được độc lập hoàn toàn.", "Mở ra thời kỳ độc lập, tự chủ lâu dài cho dân tộc.", "Đánh tan hoàn toàn mọi âm mưu xâm lược từ phương Bắc.", "Lần đầu tiên nước ta xây dựng được chính quyền tự chủ."], "a": 1 }, { "n": 20, "q": "Cuộc cải cách hành chính của vua Minh Mạng (1831 – 1832) có ý nghĩa quan trọng nào sau đây?", "o": ["Xóa bỏ tình trạng “bế quan tỏa cảng” của đất nước.", "Xóa bỏ hoàn toàn tình trạng cát cứ của các thế lực phong kiến.", "Đặt cơ sở cho việc tổ chức đơn vị hành chính theo hệ thống tỉnh và tăng cường quản lí tập trung từ trung ương đến địa phương.", "Hoàn thành thống nhất đất nước về mặt lãnh thổ."], "a": 2 }, { "n": 21, "q": "Quần đảo nào sau đây thuộc chủ quyền của Việt Nam, nằm ở khu vực Biển Đông?", "o": ["Quần đảo Bắc Cực.", "Quần đảo Mã Lai.", "Quần đảo Thế giới.", "Quần đảo Hoàng Sa."], "a": 3 }, { "n": 22, "q": "Tổ chức quốc tế nào sau đây được xem là tiền thân của Liên hợp quốc?", "o": ["Hội Quốc liên.", "Đại hội đồng.", "Khối Đồng minh.", "Khối Hiệp ước."], "a": 0 }, { "n": 23, "q": "Mục tiêu nào sau đây là mục tiêu của tổ chức Liên hợp quốc?", "o": ["Cân bằng quyền lực giữa các nước.", "Xóa bỏ chế độ thực dân kiểu cũ bằng mọi biện pháp.", "Duy trì hòa bình và an ninh quốc tế.", "Thực hiện quyền tự do hàng hải."], "a": 2 }, { "n": 24, "q": "Một trong các mục tiêu phát triển bền vững của Liên hợp quốc đến năm 2030 là:", "o": ["Chống nạn thất nghiệp.", "Quyền tự do chính trị.", "Chống bạo lực gia đình.", "Giáo dục có chất lượng."], "a": 3 }, { "n": 25, "q": "Nhận định nào về vị trí, vai trò của Liên hợp quốc trên trường quốc tế là KHÔNG đúng?", "o": ["Là diễn đàn quốc tế lớn, nơi các quốc gia vừa hợp tác vừa đấu tranh bảo vệ lợi ích chính đáng.", "Thúc đẩy quan hệ hợp tác, hữu nghị giữa các dân tộc.", "Là tổ chức liên kết chính trị – kinh tế lớn nhất hành tinh.", "Giúp đỡ các quốc gia về y tế, văn hóa, giáo dục và nhiều lĩnh vực phát triển."], "a": 2 }, { "n": 26, "q": "Hội nghị I-an-ta (2/1945) được tiến hành trong giai đoạn nào của Chiến tranh thế giới thứ hai?", "o": ["Chiến tranh vừa mới kết thúc.", "Chiến tranh bùng nổ và lan rộng.", "Chiến tranh bước vào giai đoạn sắp kết thúc.", "Chiến tranh đang ở giai đoạn đầu và diễn ra ác liệt."], "a": 2 }, { "n": 27, "q": "Quyết định nào sau đây KHÔNG phải là quyết định trực tiếp của Hội nghị I-an-ta (2/1945)?", "o": ["Thỏa thuận về việc thành lập tổ chức quốc tế Liên hợp quốc.", "Thống nhất mục tiêu tiêu diệt tận gốc chủ nghĩa phát xít Đức và quân phiệt Nhật.", "Hình thành trật tự thế giới mới sau chiến tranh.", "Thỏa thuận phân chia phạm vi ảnh hưởng giữa các cường quốc thắng trận."], "a": 2 }, { "n": 28, "q": "Quốc gia đứng đầu khối tư bản chủ nghĩa sau Chiến tranh thế giới thứ hai là:", "o": ["Anh.", "Pháp.", "Mỹ.", "Đức."], "a": 2 }, { "n": 29, "q": "Quốc gia đứng đầu khối xã hội chủ nghĩa sau Chiến tranh thế giới thứ hai là:", "o": ["Trung Quốc.", "Việt Nam.", "Triều Tiên.", "Liên Xô."], "a": 3 }, { "n": 30, "q": "Sự kiện nào sau đây đánh dấu trật tự hai cực I-an-ta chấm dứt?", "o": ["Liên Xô chính thức tan rã (12/1991).", "Chiến tranh lạnh kết thúc (1989).", "Bức tường Béc-lin sụp đổ (1989).", "Khủng hoảng năng lượng (1973)."], "a": 0 }, { "n": 31, "q": "Một trong những biểu hiện của xu thế hòa hoãn Đông – Tây là:", "o": ["Các cuộc gặp gỡ cấp cao Xô – Mỹ.", "Khủng hoảng năng lượng, dầu mỏ.", "Cách mạng Trung Quốc thắng lợi.", "Sự vươn lên mạnh mẽ của Nhật Bản."], "a": 0 }, { "n": 32, "q": "Vì sao từ sau Chiến tranh thế giới thứ hai, Mỹ và Liên Xô đối đầu gay gắt?", "o": ["Khác nhau về mục tiêu và đường lối chiến lược.", "Mâu thuẫn phát sinh riêng tại Hội nghị I-an-ta.", "Mâu thuẫn chủ yếu về thị trường và thuộc địa.", "Cạnh tranh chủ yếu trong ngành công nghiệp vũ trụ."], "a": 0 }, { "n": 33, "q": "Nguyên nhân chủ yếu nào sau đây dẫn tới cục diện hai cực, hai phe sau Chiến tranh thế giới thứ hai?", "o": ["Sự đối lập về mục tiêu và chiến lược giữa hai cường quốc Liên Xô và Mỹ.", "Mâu thuẫn về thị trường và thuộc địa giữa các nước tư bản chủ nghĩa.", "Mâu thuẫn giữa các nước bại trận và thắng trận sau chiến tranh.", "Ý muốn độc chiếm nguồn dầu mỏ của giới tư bản Mỹ."], "a": 0 }, { "n": 34, "q": "Sau khi Chiến tranh lạnh kết thúc, một trong những khu vực trên thế giới vẫn thường xuyên diễn ra xung đột vũ trang là khu vực nào sau đây?", "o": ["Trung Đông.", "Đông Bắc Á.", "Địa Trung Hải.", "Châu Nam Cực."], "a": 0 }, { "n": 35, "q": "Tổ chức nào sau đây là tổ chức quốc tế toàn cầu điều hành hệ thống các quy tắc thương mại giữa các quốc gia?", "o": ["WTO.", "APEC.", "ASEM.", "NAFTA."], "a": 0 }, { "n": 36, "q": "Vì sao từ sau Chiến tranh lạnh, hầu hết các quốc gia điều chỉnh chiến lược phát triển, lấy kinh tế làm trọng điểm?", "o": ["Hòa bình và an ninh thế giới được bảo vệ ở mức cao nhất.", "Kinh tế trở thành nội dung căn bản trong quan hệ quốc tế và là nền tảng sức mạnh quốc gia.", "Các cường quốc đã chấm dứt hoàn toàn chạy đua vũ trang.", "Sức mạnh quốc gia không còn liên quan đến quốc phòng."], "a": 1 }, { "n": 37, "q": "Trước xu thế hội nhập hiện nay, một trong những thách thức về văn hóa đối với Việt Nam là:", "o": ["Nguy cơ mai một bản sắc văn hóa dân tộc.", "Sự hiện diện của mọi yếu tố văn hóa nước ngoài.", "Khả năng thu hút thêm vốn đầu tư.", "Sự gia tăng giao lưu văn hóa quốc tế."], "a": 0 }, { "n": 38, "q": "Từ thực tiễn hoạt động đối ngoại trong thời kỳ Chiến tranh lạnh, bài học quan trọng mà Việt Nam có thể vận dụng cho chính sách đối ngoại hiện nay là:", "o": ["Thực hiện đường lối đối ngoại độc lập, tự chủ.", "Chỉ mở cửa để thu hút đầu tư, khoa học – kĩ thuật và vốn.", "Không liên kết, hợp tác với các nước châu Âu.", "Tham gia càng nhiều tổ chức quốc tế càng tốt, không phụ thuộc điều kiện."], "a": 0 }, { "n": 39, "q": "Để hội nhập kinh tế quốc tế thành công và bền vững, yếu tố nào sau đây có ý nghĩa nền tảng đối với Việt Nam?", "o": ["Xây dựng nền kinh tế độc lập, tự chủ, phát huy lợi thế đất nước.", "Chỉ tập trung liên kết kinh tế với các nước Đông Nam Á.", "Chủ yếu dựa vào các nguồn vốn viện trợ không hoàn lại.", "Gia nhập mọi tổ chức thương mại quốc tế mà không xét điều kiện cụ thể."], "a": 0 }, { "n": 40, "q": "Ngày 8/8/1967, tại Băng Cốc (Thái Lan) đã diễn ra sự kiện nào?", "o": ["Tuyên bố Băng Cốc được ký, đánh dấu sự thành lập ASEAN.", "Vấn đề Cam-pu-chia được giải quyết.", "Việt Nam được kết nạp vào ASEAN.", "Hiệp ước Thân thiện và Hợp tác ở Đông Nam Á (TAC) được thông qua."], "a": 0 }, { "n": 41, "q": "Mối quan hệ giữa Việt Nam và ASEAN từ năm 1979 đến năm 1989 chủ yếu ở trạng thái nào?", "o": ["Đồng minh.", "Hợp tác chặt chẽ.", "Căng thẳng.", "Hòa bình, hợp tác toàn diện."], "a": 2 }, { "n": 42, "q": "Ba nước nào ở Đông Nam Á tuyên bố độc lập vào năm 1945?", "o": ["In-đô-nê-xi-a, Việt Nam, Ma-lai-xi-a.", "In-đô-nê-xi-a, Việt Nam, Lào.", "Việt Nam, Lào, Cam-pu-chia.", "Xin-ga-po, In-đô-nê-xi-a, Việt Nam."], "a": 1 }, { "n": 43, "q": "Vì sao trong giai đoạn 1979 – 1991 quan hệ giữa Việt Nam và ASEAN có thời điểm đối đầu, căng thẳng?", "o": ["Vấn đề Cam-pu-chia.", "Tranh chấp biên giới giữa Việt Nam với toàn bộ ASEAN.", "Xung đột ở Biển Đông là nguyên nhân trực tiếp duy nhất.", "Khủng hoảng năng lượng."], "a": 0 }, { "n": 44, "q": "Ý tưởng xây dựng một Cộng đồng ASEAN có nguồn gốc từ khi nào?", "o": ["Ngay từ khi ASEAN được thành lập (1967).", "Khi chiến tranh lạnh kết thúc.", "Khủng hoảng năng lượng năm 1973.", "Khủng hoảng tài chính châu Á năm 1997."], "a": 0 }, { "n": 45, "q": "Một trong những nội dung hợp tác của Cộng đồng ASEAN là:", "o": ["Liên minh quân sự.", "Thành lập một nhà nước liên bang.", "Hợp tác kinh tế.", "Thống nhất một chế độ chính trị."], "a": 2 }, { "n": 46, "q": "Mục tiêu xây dựng Cộng đồng ASEAN là:", "o": ["Biến ASEAN thành tổ chức hợp tác mạnh nhất thế giới.", "Tạo một liên minh quân sự để cùng phòng thủ.", "Chỉ củng cố đoàn kết ASEAN trên lĩnh vực quân sự.", "Đưa ASEAN trở thành một cộng đồng gắn kết và ràng buộc chặt chẽ hơn."], "a": 3 }, { "n": 47, "q": "Ngày 22/11/2015, Tuyên bố Kuala Lumpur về việc thành lập Cộng đồng ASEAN được ký kết. Nội dung quan trọng của tuyên bố này là:", "o": ["Tuyên bố Cộng đồng ASEAN chính thức được thành lập vào ngày 31/12/2015.", "Tuyên bố toàn bộ Đông Nam Á đã hoàn thành quá trình giành độc lập.", "Tuyên bố ASEAN trở thành một liên minh quân sự.", "Tuyên bố ASEAN hoàn tất mở rộng thành viên vào năm 2015."], "a": 0 }, { "n": 48, "q": "Cộng đồng ASEAN có những trụ cột nào sau đây?", "o": ["Chính trị - an ninh, kinh tế, văn hóa - xã hội", "Chính trị, an ninh, kinh tế, văn hóa", "Chính trị, an ninh, kinh tế, văn hóa, xã hội", "Chính trị, kinh tế"], "a": 0 }, { "n": 49, "q": "Một trong những thách thức mà Cộng đồng ASEAN phải đối mặt trong quá trình xây dựng và phát triển là:", "o": ["Sự đa dạng về chế độ chính trị và trình độ phát triển.", "Gặp khó khăn chỉ vì vị trí địa lý.", "Một số quốc gia không có biển.", "Khí hậu nhiệt đới là thách thức duy nhất."], "a": 0 }, { "n": 50, "q": "Một trong những địa phương giành chính quyền sau cùng trong Tổng khởi nghĩa tháng Tám năm 1945 là:", "o": ["Cần Thơ.", "Hà Tiên.", "Móng Cái.", "Lai Châu."], "a": 1 }, { "n": 51, "q": "Hội nghị toàn quốc của Đảng Cộng sản Đông Dương họp ở Tân Trào (14–15/8/1945) đã thông qua chủ trương nào sau đây?", "o": ["Thống nhất các lực lượng vũ trang thành Việt Nam Giải phóng quân.", "Chỉ quyết định khởi nghĩa ở Hà Nội.", "Phát động và lãnh đạo toàn dân Tổng khởi nghĩa giành chính quyền.", "Chỉ đặt mục tiêu giải phóng dân tộc trong năm 1945 mà chưa quyết định khởi nghĩa."], "a": 2 }, { "n": 52, "q": "Sự kiện nào sau đây đánh dấu nước Việt Nam Dân chủ Cộng hòa được thành lập?", "o": ["Hồ Chí Minh đọc Tuyên ngôn Độc lập (2/9/1945).", "Đại hội Quốc dân họp ở Tân Trào (8/1945).", "Hội nghị toàn quốc của Đảng họp ở Tân Trào (8/1945).", "Tiến hành Tổng tuyển cử bầu Quốc hội (1/1946)."], "a": 0 }, { "n": 53, "q": "Hình thức đấu tranh nào sau đây KHÔNG được tiến hành trong Tổng khởi nghĩa tháng Tám năm 1945?", "o": ["Quân sự.", "Chính trị.", "Binh vận.", "Nghị trường."], "a": 3 }, { "n": 54, "q": "Một trong những nguyên nhân khách quan dẫn tới thắng lợi của Cách mạng tháng Tám năm 1945 là:", "o": ["Những thắng lợi của phe Đồng minh trong cuộc chiến chống phát xít.", "Sự chuẩn bị của Đảng trong 15 năm.", "Tinh thần đoàn kết của nhân dân.", "Sự giúp đỡ trực tiếp của Liên Xô và Trung Quốc đối với cuộc Tổng khởi nghĩa."], "a": 0 }, { "n": 55, "q": "Sự kiện nào dưới đây đánh dấu chế độ phong kiến ở Việt Nam sụp đổ hoàn toàn?", "o": ["Giành được chính quyền ở Hà Nội.", "Vua Bảo Đại tuyên bố thoái vị.", "Khởi nghĩa thắng lợi ở tất cả các địa phương.", "Hồ Chí Minh đọc Tuyên ngôn Độc lập."], "a": 1 }, { "n": 56, "q": "Thắng lợi nào của nhân dân Việt Nam đã góp phần vào cuộc đấu tranh xóa bỏ chủ nghĩa phát xít trên thế giới?", "o": ["Cách mạng tháng Tám năm 1945.", "Hiệp định Giơ-ne-vơ được ký kết.", "Hiệp định Pa-ri được ký kết.", "Chính quyền Xô viết được thành lập."], "a": 0 }, { "n": 57, "q": "Nguyên nhân nào sau đây là nhân tố quyết định dẫn tới thắng lợi của Tổng khởi nghĩa tháng Tám năm 1945?", "o": ["Sự lãnh đạo đúng đắn, sáng suốt của Đảng.", "Tinh thần đoàn kết quốc tế vô sản.", "Nhật Bản đầu hàng quân Đồng minh.", "Thắng lợi của Hồng quân Liên Xô."], "a": 0 }, { "n": 58, "q": "Một trong những bài học từ Cách mạng tháng Tám năm 1945 còn có ý nghĩa trong công cuộc xây dựng và phát triển đất nước hiện nay là:", "o": ["Chỉ dựa vào đoàn kết của nhân dân ba nước Đông Dương.", "Đặt sức mạnh quốc tế cao hơn nội lực dân tộc.", "Chủ động dự báo, nhanh chóng nắm bắt thời cơ để tạo bước phát triển.", "Chỉ sử dụng hình thức đấu tranh ngoại giao."], "a": 2 }, { "n": 59, "q": "Để mở đầu cuộc chiến tranh xâm lược Việt Nam lần thứ hai, thực dân Pháp đã tấn công vào:", "o": ["Trụ sở Ủy ban Hành chính Nam Bộ ở Sài Gòn.", "Cơ quan Trung ương Cục miền Nam.", "Căn cứ Củ Chi và địa đạo Vĩnh Mốc.", "Cửa biển Thuận An và kinh đô Huế."], "a": 0 }, { "n": 60, "q": "Một trong những nội dung của đường lối kháng chiến chống Pháp (1945 – 1954) là:", "o": ["Đoàn kết kháng chiến.", "“Vườn không nhà trống”.", "Toàn dân kháng chiến.", "Đánh nhanh thắng nhanh."], "a": 2 }, { "n": 61, "q": "Sau Đại hội đại biểu toàn quốc lần thứ II (2/1951), Đảng Cộng sản Đông Dương hoạt động công khai ở Việt Nam với tên gọi là:", "o": ["Đảng Lao động Việt Nam.", "Việt Nam Quốc dân đảng.", "An Nam Cộng sản đảng.", "Đông Dương Cộng sản đảng."], "a": 0 }, { "n": 62, "q": "Chiến dịch Điện Biên Phủ năm 1954 diễn ra qua bao nhiêu đợt tiến công?", "o": ["2 đợt.", "3 đợt.", "4 đợt.", "5 đợt."], "a": 1 }, { "n": 63, "q": "Vì sao các tướng lĩnh Pháp và Mỹ cho rằng tập đoàn cứ điểm Điện Biên Phủ là “bất khả xâm phạm”?", "o": ["Vì đây là căn cứ quân sự lớn nhất châu Á.", "Vì có lực lượng đặc nhiệm Mỹ trực tiếp đóng chốt.", "Vì quân đông, vũ khí tương đối hiện đại, hệ thống cứ điểm được xây dựng kiên cố và có khả năng chi viện.", "Vì Mỹ đã quyết định chắc chắn sử dụng bom nguyên tử để hỗ trợ Pháp."], "a": 2 }, { "n": 64, "q": "Hai nhiệm vụ chiến lược của cách mạng Việt Nam trong giai đoạn 1945 – 1954 là:", "o": ["Kháng chiến và kiến quốc.", "Kháng chiến và lao động.", "Chiến đấu và sản xuất.", "Kháng chiến và cải cách."], "a": 0 }, { "n": 65, "q": "Bài học kinh nghiệm nào của cuộc kháng chiến chống Pháp (1945 – 1954) tiếp tục được vận dụng trong kháng chiến chống Mỹ, cứu nước (1954 – 1975)?", "o": ["Kết hợp sức mạnh dân tộc với sức mạnh thời đại.", "Kiên trì duy nhất nguyên tắc “Dĩ bất biến ứng vạn biến”.", "Thực hiện cùng một nhiệm vụ chiến lược trên cả hai miền trong mọi thời điểm.", "Tham gia khối liên minh quân sự của Liên Xô."], "a": 0 }, { "n": 66, "q": "Đại hội đại biểu toàn quốc lần thứ III của Đảng Lao động Việt Nam (9/1960) xác định nhiệm vụ chiến lược của cách mạng miền Bắc là:", "o": ["Tiến hành cách mạng xã hội chủ nghĩa, xây dựng chủ nghĩa xã hội.", "Chỉ thực hiện cải tạo xã hội chủ nghĩa.", "Trực tiếp tiến hành đấu tranh vũ trang chống Mỹ – Diệm ở miền Nam.", "Chỉ chống chiến tranh phá hoại của Mỹ."], "a": 0 }, { "n": 67, "q": "Chiến thuật nào sau đây được Mỹ sử dụng trong chiến lược “Chiến tranh cục bộ” ở miền Nam Việt Nam (1965 – 1968)?", "o": ["“Tìm diệt” và “bình định”.", "“Đánh chắc, tiến chắc”.", "Chiến tranh tổng lực trên toàn thế giới.", "“Bình định lấn chiếm” là chiến thuật duy nhất."], "a": 0 }, { "n": 68, "q": "Sau năm 1954, nguyên nhân trực tiếp khiến cách mạng miền Nam chịu tổn thất nặng nề là:", "o": ["Miền Bắc không thực hiện bất kỳ sự chi viện nào.", "Chính quyền Mỹ – Diệm khủng bố, đàn áp phong trào cách mạng.", "Toàn bộ các nước bên ngoài đồng loạt chống phá cách mạng miền Nam.", "Trung Quốc và Liên Xô cô lập hoàn toàn cách mạng Việt Nam."], "a": 1 }, { "n": 69, "q": "Một trong những điểm tương đồng của chiến thắng Điện Biên Phủ (1954) và chiến thắng “Điện Biên Phủ trên không” (1972) về tác động đối với mặt trận ngoại giao là:", "o": ["Góp phần tạo sức ép quyết định, thúc đẩy đối phương ký kết hiệp định trên bàn đàm phán.", "Buộc đối phương trong cả hai trường hợp đều lập tức thừa nhận hành vi xâm lược.", "Giành ưu thế ngoại giao cho toàn bộ phe xã hội chủ nghĩa.", "Trong cả hai trường hợp đều buộc Mỹ rút hết quân và chính quyền đồng minh khỏi Việt Nam."], "a": 0 }, { "n": 70, "q": "Điểm giống nhau giữa Chiến dịch Điện Biên Phủ (1954) và Chiến dịch Hồ Chí Minh (1975) là:", "o": ["Tập trung lực lượng lớn cho trận quyết chiến chiến lược nhằm tạo thắng lợi quyết định.", "Phương châm tác chiến trong toàn bộ chiến dịch.", "Phương thức chiến đấu.", "Sự phối hợp quyết định của không quân Việt Nam."], "a": 0 }, { "n": 71, "q": "Bài học kinh nghiệm nào sau đây từ cuộc kháng chiến chống Mỹ, cứu nước (1954 – 1975) vẫn còn nguyên giá trị đối với công cuộc xây dựng và bảo vệ Tổ quốc hiện nay?", "o": ["Kiên quyết sử dụng bạo lực để giải quyết mọi tranh chấp.", "Giữ vững vai trò lãnh đạo của Đảng Cộng sản Việt Nam.", "Thực hiện đồng thời nhiều nhiệm vụ cách mạng trong mọi hoàn cảnh.", "Dựa tối đa vào viện trợ từ các nước đồng minh."], "a": 1 }, { "n": 72, "q": "Một trong những hành động khiêu khích, xâm phạm lãnh thổ của chính quyền Pôn Pốt đối với Việt Nam sau ngày 30/4/1975 là:", "o": ["Tổ chức cho người Khơ-me ở Việt Nam biểu tình.", "Phái biệt kích xâm nhập vào Hà Nội để phá hoại.", "Cho máy bay phong tỏa toàn bộ các cửa sông lớn.", "Xâm nhập, tiến công nhiều khu vực biên giới trên đất liền của Việt Nam."], "a": 3 }, { "n": 73, "q": "Nhân vật lịch sử nào sau đây là người Việt Nam sớm tiếp cận chủ nghĩa Mác – Lênin và trở thành người cộng sản?", "o": ["Phan Bội Châu.", "Nguyễn Ái Quốc.", "Nguyễn Đức Cảnh.", "Ngô Bội Phu."], "a": 1 }, { "n": 74, "q": "Một trong những khó khăn của nước Việt Nam Dân chủ Cộng hòa sau Cách mạng tháng Tám năm 1945 là:", "o": ["Phát xít Nhật chưa chấp nhận đầu hàng Đồng minh.", "Phải đối phó với nhiều lực lượng thù trong, giặc ngoài.", "Hai mươi vạn quân Tưởng tập trung chủ yếu ở miền Nam.", "Anh và Mỹ trực tiếp đưa Pháp tiến quân ra miền Bắc ngay sau ngày 2/9/1945."], "a": 1 }, { "n": 75, "q": "Trong Hiệp định Sơ bộ ngày 6/3/1946, Chính phủ Pháp công nhận Việt Nam là một quốc gia:", "o": ["Độc lập.", "Tự do.", "Dân chủ.", "Dân quyền."], "a": 1 }, { "n": 76, "q": "Kết quả quan trọng mà cách mạng Việt Nam đạt được sau Hiệp định Giơ-ne-vơ năm 1954 về Đông Dương là:", "o": ["Đất nước được thống nhất ngay lập tức.", "Miền Bắc được giải phóng.", "Miền Nam được giải phóng hoàn toàn.", "Đế quốc Mỹ bị đánh bại hoàn toàn."], "a": 1 }, { "n": 77, "q": "Diễn đàn hợp tác kinh tế khu vực nào Việt Nam đã hai lần đăng cai thành công vào các năm 2006 và 2017?", "o": ["APEC.", "COP28.", "ASEM.", "OPEC."], "a": 0 }, { "n": 78, "q": "Từ năm 1986 đến nay, Việt Nam đã ký hiệp ước về biên giới trên đất liền với quốc gia nào sau đây?", "o": ["Trung Quốc.", "Hàn Quốc.", "Liên Xô.", "Triều Tiên."], "a": 0 }, { "n": 79, "q": "Một trong những thành tựu có ý nghĩa khái quát của hoạt động đối ngoại Việt Nam từ năm 1986 đến nay là:", "o": ["Chủ yếu nhận viện trợ quân sự từ một số nước.", "Vị thế và uy tín quốc tế của Việt Nam ngày càng được nâng cao.", "Chỉ mở rộng quan hệ với các quốc gia Đông Nam Á.", "Trở thành ủy viên thường trực Hội đồng Bảo an Liên hợp quốc."], "a": 1 }, { "n": 80, "q": "Một bài học kinh nghiệm xuyên suốt, có ý nghĩa quan trọng đối với hoạt động đối ngoại của Việt Nam từ năm 1945 đến nay là:", "o": ["Giữ vững sự lãnh đạo của Đảng, đồng thời kiên trì đường lối đối ngoại độc lập, tự chủ.", "Coi tăng cường sức mạnh quân sự là nhiệm vụ duy nhất của đối ngoại.", "Chỉ thực hiện đoàn kết chặt chẽ với Liên Xô trong mọi thời kỳ.", "Tham gia các khối liên minh quân sự để bảo đảm an ninh."], "a": 0 }, { "n": 81, "q": "Tổ chức nào sau đây do Nguyễn Ái Quốc thành lập và được xem là tổ chức tiền thân của Đảng Cộng sản Việt Nam?", "o": ["Đông Dương Cộng sản Liên đoàn.", "Đông Dương Cộng sản đảng.", "Hội Việt Nam Cách mạng Thanh niên.", "Hội Liên hiệp các dân tộc thuộc địa."], "a": 2 }, { "n": 82, "q": "Năm 1941, địa điểm nào sau đây được Nguyễn Ái Quốc lựa chọn làm căn cứ địa đầu tiên của cách mạng Việt Nam?", "o": ["Cao Bằng.", "Lạng Sơn.", "Phú Thọ.", "Yên Bái."], "a": 0 }, { "n": 83, "q": "Hiệp định đầu tiên mà Chủ tịch Hồ Chí Minh thay mặt Chính phủ Việt Nam ký với đại diện Chính phủ Pháp năm 1946 là:", "o": ["Tạm ước Việt – Pháp.", "Hiệp định Sơ bộ.", "Hiệp định Pa-ri.", "Hiệp định Giơ-ne-vơ."], "a": 1 }, { "n": 84, "q": "Năm 1976, thành phố nào sau đây được đổi tên thành Thành phố Hồ Chí Minh?", "o": ["Sài Gòn – Gia Định.", "Biên Hòa.", "Vinh.", "Huế."], "a": 0 }, { "n": 85, "q": "Năm 1987, Tổ chức nào đã thông qua nghị quyết tôn vinh Chủ tịch Hồ Chí Minh là “Anh hùng giải phóng dân tộc và nhà văn hóa kiệt xuất”.", "o": ["UNESCO.", "UNICEF.", "ASEAN.", "NAFTA."], "a": 0 }, { "n": 86, "q": "Con đường nào sau đây được xem là một biểu tượng của khát vọng độc lập, tự do và thống nhất Tổ quốc Việt Nam trong kháng chiến chống Mỹ?", "o": ["Đường Hồ Chí Minh trên biển.", "Đường sắt cao tốc Bắc – Nam.", "Đường sắt trên cao ở Hà Nội.", "Đường quốc phòng ven biển."], "a": 0 }, { "n": 87, "q": "Vì sao trong quá trình hoạt động cách mạng, Nguyễn Ái Quốc – Hồ Chí Minh sử dụng nhiều tên gọi và bí danh khác nhau?", "o": ["Để giữ bí mật, tránh sự truy lùng của mật thám và thuận lợi cho hoạt động cách mạng.", "Vì cần viết nhiều loại hồ sơ hành chính.", "Vì Quốc tế Cộng sản bắt buộc phải đổi tên liên tục.", "Để tạo sự chú ý của công chúng."], "a": 0 }, { "n": 88, "q": "Nhận định nào sau đây phản ánh đúng vị trí của tư tưởng Hồ Chí Minh trong nền tảng tư tưởng của Đảng Cộng sản Việt Nam?", "o": ["Tư tưởng Hồ Chí Minh thay thế hoàn toàn chủ nghĩa Mác – Lênin.", "Cùng với chủ nghĩa Mác – Lênin, tư tưởng Hồ Chí Minh là nền tảng tư tưởng, kim chỉ nam cho hành động của Đảng.", "Tư tưởng Hồ Chí Minh chỉ có giá trị trong Cách mạng tháng Tám năm 1945.", "Tư tưởng Hồ Chí Minh chỉ được vận dụng trong lĩnh vực văn hóa."], "a": 1 }, { "n": 89, "q": "Đảng cộng sản Việt Nam ra đời là sản phẩm tất yếu của yếu tố nào sau đây?", "o": ["Chủ nghĩa Mác - Lênin, phong trào công nhân và phong trào yêu nước", "Chủ nghĩa Mác - Lênin và phong trào công nhân", "Chủ nghĩa Mác và phong trào yêu nước", "Chủ nghĩa Mác, phong trào công nhân, phong trào yêu nước"], "a": 0 }, { "n": 90, "q": "Nguyễn Ái Quốc đã tìm thấy con đường cứu nước, giải phóng dân tộc - con đường cách mạng vô sản vào năm nào?", "o": ["Năm 1911", "Năm 1917", "Năm 1920", "Năm 1945"], "a": 2 }];
+        const L = ["A", "B", "C", "D"];
+        let order, cur, picked; // picked: {index: chosenOption}
+
+        function shuffle(a) { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1));[a[i], a[j]] = [a[j], a[i]] } return a }
+        const $ = id => document.getElementById(id);
+
+        function start() {
+            order = shuffle(DATA);
+            cur = 0; picked = {};
+            $("result").classList.add("hidden");
+            $("quiz").classList.remove("hidden");
+            render();
+        }
+
+        function counts() {
+            let ok = 0, bad = 0;
+            order.forEach((q, i) => { if (i in picked) { picked[i] === q.a ? ok++ : bad++ } });
+            return { ok, bad };
+        }
+
+        function render() {
+            const q = order[cur], done = cur in picked;
+            $("qnum").textContent = `Câu ${cur + 1} / ${order.length}  (câu gốc số ${q.n})`;
+            $("qtext").textContent = q.q;
+            const box = $("opts"); box.innerHTML = "";
+            q.o.forEach((t, i) => {
+                const b = document.createElement("button");
+                b.className = "opt";
+                b.innerHTML = `<span class="l">${L[i]}</span><span></span>`;
+                b.lastChild.textContent = t;
+                if (done) {
+                    b.disabled = true;
+                    if (i === q.a) b.classList.add("correct");
+                    else if (i === picked[cur]) b.classList.add("wrong");
+                } else b.onclick = () => choose(i);
+                box.appendChild(b);
+            });
+            const fb = $("fb");
+            if (done) {
+                const right = picked[cur] === q.a;
+                fb.innerHTML = right
+                    ? `<div class="fb ok">✅ Chính xác!</div>`
+                    : `<div class="fb bad">❌ Đáp án đúng là <b>${L[q.a]}. </b><b></b></div>`;
+                if (!right) fb.querySelector("b:last-child").textContent = q.o[q.a];
+            } else fb.innerHTML = "";
+            $("prev").disabled = cur === 0;
+            $("next").textContent = cur === order.length - 1 ? "Xem kết quả ✓" : "Câu tiếp theo →";
+            const { ok, bad } = counts();
+            $("sOk").textContent = ok; $("sBad").textContent = bad;
+            $("sLeft").textContent = order.length - ok - bad;
+            $("prog").style.width = ((ok + bad) / order.length * 100) + "%";
+            renderGrid();
+        }
+
+        function renderGrid() {
+            const g = $("grid"); g.innerHTML = "";
+            order.forEach((q, i) => {
+                const b = document.createElement("button");
+                b.textContent = i + 1;
+                if (i === cur) b.classList.add("cur");
+                if (i in picked) b.classList.add(picked[i] === q.a ? "ok" : "bad");
+                b.onclick = () => { cur = i; render(); };
+                g.appendChild(b);
+            });
+        }
+
+        function choose(i) { picked[cur] = i; render(); }
+
+        function showResult() {
+            const { ok, bad } = counts();
+            const total = order.length;
+            $("quiz").classList.add("hidden");
+            $("result").classList.remove("hidden");
+            $("rScore").textContent = `${ok} / ${total}`;
+            $("rText").textContent = `Đúng ${ok} câu, sai ${bad} câu, bỏ qua ${total - ok - bad} câu (${Math.round(ok / total * 100)}%).`;
+        }
+
+        $("prev").onclick = () => { if (cur > 0) { cur--; render() } };
+        $("next").onclick = () => { cur < order.length - 1 ? (cur++, render()) : showResult() };
+        $("restart").onclick = () => { if (!Object.keys(picked).length || confirm("Làm lại từ đầu với thứ tự câu hỏi mới?")) start() };
+        $("again").onclick = start;
+        $("review").onclick = () => { $("result").classList.add("hidden"); $("quiz").classList.remove("hidden"); cur = 0; render(); };
+        document.addEventListener("keydown", e => {
+            if ($("quiz").classList.contains("hidden")) return;
+            if (e.key === "ArrowRight") $("next").click();
+            else if (e.key === "ArrowLeft") $("prev").click();
+            else if (!(cur in picked)) { const k = "abcd".indexOf(e.key.toLowerCase()); if (k > -1 && e.key.length === 1) choose(k) }
+        });
+        start();
+    </script>
+</body>
+
+</html>

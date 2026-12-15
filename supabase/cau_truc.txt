@@ -1,0 +1,23 @@
+| table_name       | column_name              | data_type                   | udt_name         | is_nullable | column_default            |
+| ---------------- | ------------------------ | --------------------------- | ---------------- | ----------- | ------------------------- |
+| form_questions   | id                       | integer                     | int4             | NO          | null                      |
+| form_questions   | form_id                  | integer                     | int4             | NO          | null                      |
+| form_questions   | step_order               | integer                     | int4             | NO          | null                      |
+| form_questions   | question_title           | character varying           | varchar          | NO          | null                      |
+| form_questions   | description              | text                        | text             | YES         | null                      |
+| form_questions   | answer_type              | USER-DEFINED                | answer_type_enum | YES         | 'radio'::answer_type_enum |
+| form_questions   | options                  | character varying           | varchar          | YES         | null                      |
+| form_questions   | created_at               | timestamp without time zone | timestamp        | YES         | now()                     |
+| form_submissions | id                       | integer                     | int4             | NO          | null                      |
+| form_submissions | task_id                  | integer                     | int4             | NO          | null                      |
+| form_submissions | form_id                  | integer                     | int4             | NO          | null                      |
+| form_submissions | evidence_url             | text                        | text             | YES         | null                      |
+| form_submissions | answers_data             | jsonb                       | jsonb            | YES         | null                      |
+| form_submissions | technician_id            | integer                     | int4             | YES         | null                      |
+| form_submissions | technician_signature_url | text                        | text             | YES         | null                      |
+| form_submissions | lead_tech_id             | integer                     | int4             | YES         | null                      |
+| form_submissions | lead_tech_signature_url  | text                        | text             | YES         | null                      |
+| form_submissions | partner_name             | character varying           | varchar          | YES         | null                      |
+| form_submissions | partner_signature_url    | text                        | text             | YES         | null                      |
+| form_submissions | pdf_file_url             | text                        | text             | YES         | null                      |
+| form_submissions | submitted_at             | timestamp without time zone | timestamp        | YES         | now()                     |
