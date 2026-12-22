@@ -1,7 +1,18 @@
 <script setup>
-import { ref, computed, watchEffect, watch, nextTick, onMounted } from "vue";
+import {
+  ref,
+  computed,
+  watchEffect,
+  watch,
+  nextTick,
+  onMounted,
+  onBeforeUnmount,
+  useId,
+} from "vue";
 import { autoResizeTextareas } from "@/helpers/weeklyPlan/autoResizes";
 import { taskServices } from "@/services/taskServices";
+import { maintenanceServices } from "@/services/maintenanceServices";
+import { Html5Qrcode } from "html5-qrcode";
 
 // Data setup
 const groups = [
@@ -30,6 +41,24 @@ const dataRow = ref({
 const isAssigneeOpen = ref(false);
 // Điều khiển trạng thái đóng/mở popup ảnh
 const isImageModalOpen = ref(false);
+const isMaintenanceFormOpen = ref(false);
+const isLoadingQuestions = ref(false);
+const maintenanceQuestions = ref([]);
+const maintenanceFormError = ref("");
+const maintenanceEvidenceError = ref("");
+const isUploadingEvidence = ref(false);
+const equipmentName = ref("");
+const maintenanceAnswers = ref({});
+const isQrScannerOpen = ref(false);
+const isReadingQrImage = ref(false);
+const qrScanNotice = ref("");
+const qrScanNoticeType = ref("");
+const qrReaderId = useId();
+const qrReaderElement = ref(null);
+
+let qrScanner = null;
+let qrScannerStarted = false;
+let qrScannerCleanupPromise = null;
 
 const searchStaff = ref("");
 
@@ -110,8 +139,205 @@ const filteredForms = computed(() => {
   if (dataRow.value.system == "") return [];
 
   return props.forms.filter((form) => {
-    return form.folder_id === dataRow.value.system;
+    return (
+      form.folder_id === dataRow.value.system ||
+      form.sub_folder_id === dataRow.value.system
+    );
   });
+});
+
+const selectedMaintenanceForm = computed(() =>
+  filteredForms.value.find((form) => form.id === dataRow.value.form),
+);
+
+const canFillMaintenanceForm = computed(
+  () => Boolean(selectedMaintenanceForm.value),
+);
+
+const workDateLabel = computed(() => {
+  const date = props.taskDate?.date;
+  if (!date) return "";
+
+  const [year, month, day] = date.split("-");
+  return year && month && day ? `${day}/${month}/${year}` : date;
+});
+
+const getAnswerOptions = (options) =>
+  (options || "")
+    .split(",")
+    .map((option) => option.trim())
+    .filter(Boolean);
+
+const notifyQrResult = (message, type) => {
+  const toast = globalThis.showCustomToast;
+  if (typeof toast === "function") {
+    toast(message, type);
+    return;
+  }
+
+  qrScanNotice.value = message;
+  qrScanNoticeType.value = type;
+};
+
+const applyScannedEquipmentName = (decodedText) => {
+  const value = decodedText.trim();
+  if (!value) {
+    notifyQrResult("QR không chứa tên thiết bị.", "error");
+    return false;
+  }
+
+  equipmentName.value = value;
+  notifyQrResult("Đã đọc QR thành công!", "success");
+  return true;
+};
+
+const closeQrScanner = async () => {
+  if (qrScannerCleanupPromise) {
+    await qrScannerCleanupPromise;
+    return;
+  }
+
+  const scanner = qrScanner;
+  if (!scanner) {
+    isQrScannerOpen.value = false;
+    isReadingQrImage.value = false;
+    return;
+  }
+
+  qrScannerCleanupPromise = (async () => {
+    if (qrScannerStarted) {
+      qrScannerStarted = false;
+      try {
+        await scanner.stop();
+      } catch (error) {
+        console.error("Lỗi dừng camera quét QR:", error);
+      }
+    }
+
+    try {
+      scanner.clear();
+    } catch (error) {
+      console.error("Lỗi giải phóng khung quét QR:", error);
+    }
+
+    if (qrScanner === scanner) {
+      qrScanner = null;
+    }
+    isQrScannerOpen.value = false;
+    isReadingQrImage.value = false;
+  })();
+
+  try {
+    await qrScannerCleanupPromise;
+  } finally {
+    qrScannerCleanupPromise = null;
+  }
+};
+
+const openQrScanner = async () => {
+  await closeQrScanner();
+  qrScanNotice.value = "";
+  isReadingQrImage.value = false;
+  isQrScannerOpen.value = true;
+  await nextTick();
+
+  try {
+    if (!qrReaderElement.value) {
+      throw new Error("Không tìm thấy khung quét QR.");
+    }
+
+    const scanner = new Html5Qrcode(qrReaderId);
+    qrScanner = scanner;
+    qrScannerStarted = true;
+
+    await scanner.start(
+      { facingMode: "environment" },
+      { fps: 10, qrbox: 250 },
+      async (decodedText) => {
+        if (qrScanner !== scanner || !qrScannerStarted) return;
+
+        if (!applyScannedEquipmentName(decodedText)) {
+          await closeQrScanner();
+          return;
+        }
+
+        await closeQrScanner();
+      },
+      () => {},
+    );
+  } catch (error) {
+    console.error("Lỗi mở camera quét QR:", error);
+    notifyQrResult("Không thể mở camera quét QR.", "error");
+    await closeQrScanner();
+  }
+};
+
+const scanQrFromImage = async (event) => {
+  const input = event.currentTarget;
+  const file = input.files?.[0];
+  if (!file) return;
+
+  qrScanNotice.value = "";
+  isQrScannerOpen.value = true;
+  isReadingQrImage.value = true;
+  await nextTick();
+
+  let scanner = null;
+  try {
+    if (!qrReaderElement.value) {
+      throw new Error("Không tìm thấy khung đọc ảnh QR.");
+    }
+
+    scanner = new Html5Qrcode(qrReaderId);
+    qrScanner = scanner;
+    const decodedText = await scanner.scanFile(file, false);
+
+    if (qrScanner !== scanner) return;
+    applyScannedEquipmentName(decodedText);
+  } catch (error) {
+    console.error("Lỗi đọc ảnh QR:", error);
+    if (!scanner || qrScanner === scanner) {
+      notifyQrResult("Không tìm thấy QR trong ảnh!", "error");
+    }
+  } finally {
+    input.value = "";
+    if (!scanner || qrScanner === scanner) {
+      await closeQrScanner();
+    }
+  }
+};
+
+const openMaintenanceForm = async () => {
+  if (!canFillMaintenanceForm.value) return;
+
+  isMaintenanceFormOpen.value = true;
+  isLoadingQuestions.value = true;
+  maintenanceFormError.value = "";
+  maintenanceEvidenceError.value = "";
+  maintenanceQuestions.value = [];
+  maintenanceAnswers.value = {};
+  equipmentName.value = "";
+
+  try {
+    maintenanceQuestions.value = await maintenanceServices.getFormQuestions(
+      selectedMaintenanceForm.value.id,
+    );
+  } catch (error) {
+    console.error("Lỗi tải câu hỏi biểu mẫu:", error);
+    maintenanceFormError.value =
+      error?.message || "Không thể tải danh sách câu hỏi.";
+  } finally {
+    isLoadingQuestions.value = false;
+  }
+};
+
+const closeMaintenanceForm = async () => {
+  await closeQrScanner();
+  isMaintenanceFormOpen.value = false;
+};
+
+onBeforeUnmount(() => {
+  void closeQrScanner();
 });
 
 // Kiểm tra dòng công việc có dữ liệu cần lưu không
@@ -125,6 +351,8 @@ const hasTaskData = () => {
     dataRow.value.progress !== "" ||
     dataRow.value.note.trim() !== "" ||
     dataRow.value.evidence !== null ||
+    dataRow.value.system !== "" ||
+    dataRow.value.form !== "" ||
     dataRow.value.employees.length > 0
   );
 };
@@ -312,14 +540,18 @@ const handleImageChange = async (event) => {
 
   if (files.length === 0) return;
 
-  const taskId = dataRow.value.taskId;
-
-  if (!taskId) {
-    console.error("Không tìm thấy taskId");
-    return;
-  }
-
+  maintenanceEvidenceError.value = "";
+  isUploadingEvidence.value = true;
   try {
+    if (!dataRow.value.taskId) {
+      await saveTask();
+    }
+
+    const taskId = dataRow.value.taskId;
+    if (!taskId) {
+      throw new Error("Không thể lưu công việc để đính kèm ảnh minh chứng.");
+    }
+
     // Xử lý lần lượt từng ảnh
     for (const file of files) {
       // 1. Upload file lên Supabase Storage
@@ -333,7 +565,10 @@ const handleImageChange = async (event) => {
     await loadEvidenceImages(taskId);
   } catch (error) {
     console.error("Lỗi thêm ảnh minh chứng:", error);
+    maintenanceEvidenceError.value =
+      error?.message || "Không thể tải ảnh minh chứng lên.";
   } finally {
+    isUploadingEvidence.value = false;
     // Cho phép chọn lại cùng một file ở lần tiếp theo
     event.target.value = "";
   }
@@ -512,6 +747,14 @@ const handleDeleteEvidence = async (image) => {
           {{ form.form_name }}
         </option>
       </select>
+      <button
+        v-if="canFillMaintenanceForm"
+        type="button"
+        class="fill-maintenance-form"
+        @click="openMaintenanceForm"
+      >
+        Điền phiếu
+      </button>
     </td>
     <td class="task_col staff_actions">
       <div class="assignee-wrapper">
@@ -610,6 +853,245 @@ const handleDeleteEvidence = async (image) => {
       </button>
     </td>
   </tr>
+
+  <Teleport to="body">
+    <div
+      v-if="isMaintenanceFormOpen"
+      class="maintenance-form-overlay"
+      @click.self="closeMaintenanceForm"
+    >
+      <section
+        class="maintenance-form-modal"
+        role="dialog"
+        aria-modal="true"
+        :aria-label="`Phiếu bảo trì ${selectedMaintenanceForm?.form_name || ''}`"
+      >
+        <header class="maintenance-form-header">
+          <h2>Kiểm tra: {{ selectedMaintenanceForm?.form_name }}</h2>
+          <button
+            type="button"
+            class="maintenance-form-close"
+            aria-label="Đóng biểu mẫu"
+            @click="closeMaintenanceForm"
+          >
+            &times;
+          </button>
+        </header>
+
+        <div class="maintenance-form-body">
+          <div class="maintenance-date">
+            <span>Ngày làm việc:</span>
+            <strong>{{ workDateLabel }}</strong>
+          </div>
+
+          <div class="maintenance-field">
+            <span>Tên thiết bị</span>
+            <div class="equipment-name-controls">
+              <input
+                v-model="equipmentName"
+                type="text"
+                placeholder="Nhập tên thiết bị"
+              />
+              <button
+                type="button"
+                class="qr-action-button qr-camera-button"
+                title="Quét QR bằng camera"
+                aria-label="Quét QR bằng camera"
+                @click="openQrScanner"
+              >
+                <i class="fa-solid fa-qrcode"></i>
+              </button>
+              <label class="qr-action-button qr-image-button">
+                <input
+                  type="file"
+                  accept="image/*"
+                  @change="scanQrFromImage"
+                />
+                <i class="fa-solid fa-image"></i>
+                <span>Tải ảnh QR</span>
+              </label>
+            </div>
+            <p
+              v-if="qrScanNotice"
+              class="qr-scan-notice"
+              :class="`is-${qrScanNoticeType}`"
+            >
+              {{ qrScanNotice }}
+            </p>
+          </div>
+
+          <h3 class="maintenance-section-title">Hạng mục kiểm tra chi tiết:</h3>
+
+          <p v-if="isLoadingQuestions" class="maintenance-form-message">
+            Đang tải câu hỏi...
+          </p>
+          <p
+            v-else-if="maintenanceFormError"
+            class="maintenance-form-message is-error"
+          >
+            {{ maintenanceFormError }}
+          </p>
+          <p
+            v-else-if="maintenanceQuestions.length === 0"
+            class="maintenance-form-message"
+          >
+            Biểu mẫu chưa có câu hỏi.
+          </p>
+
+          <div v-else class="maintenance-question-list">
+            <div
+              v-for="question in maintenanceQuestions"
+              :key="question.id"
+              class="maintenance-question-card"
+            >
+              <strong class="maintenance-question-heading">
+                {{ question.step_order }}. {{ question.question_title }}
+              </strong>
+              <p v-if="question.description" class="maintenance-question-description">
+                {{ question.description }}
+              </p>
+
+              <div
+                v-if="question.answer_type === 'radio'"
+                class="maintenance-radio-options"
+              >
+                <label
+                  v-for="option in getAnswerOptions(question.options)"
+                  :key="option"
+                  class="maintenance-radio-option"
+                >
+                  <input
+                    v-model="maintenanceAnswers[question.id]"
+                    type="radio"
+                    :name="`maintenance-question-${question.id}`"
+                    :value="option"
+                  />
+                  {{ option }}
+                </label>
+              </div>
+              <input
+                v-else-if="question.answer_type === 'text'"
+                v-model="maintenanceAnswers[question.id]"
+                class="maintenance-answer-input"
+                type="text"
+                placeholder="Nhập câu trả lời"
+              />
+              <input
+                v-else-if="question.answer_type === 'date'"
+                v-model="maintenanceAnswers[question.id]"
+                class="maintenance-answer-input"
+                type="date"
+              />
+              <span v-else class="maintenance-answer-type">
+                Loại câu trả lời: {{ question.answer_type }}
+              </span>
+            </div>
+          </div>
+
+          <section class="maintenance-evidence-section">
+            <h3>Ảnh minh chứng hiện trạng công việc:</h3>
+            <label class="maintenance-evidence-upload">
+              <input
+                type="file"
+                accept="image/jpeg,image/png,image/webp"
+                multiple
+                :disabled="isUploadingEvidence"
+                @change="handleImageChange"
+              />
+              <i class="fa-solid fa-image"></i>
+              {{ isUploadingEvidence ? "Đang tải ảnh..." : "Tải ảnh minh chứng" }}
+            </label>
+            <p
+              v-if="maintenanceEvidenceError"
+              class="maintenance-form-message is-error"
+            >
+              {{ maintenanceEvidenceError }}
+            </p>
+            <div
+              v-if="evidenceImages.length"
+              class="maintenance-evidence-gallery"
+            >
+              <button
+                v-for="image in evidenceImages"
+                :key="image.id"
+                type="button"
+                class="maintenance-evidence-item"
+                :aria-label="`Xem ảnh minh chứng ${image.id}`"
+                @click="openEvidencePreview(image.previewUrl)"
+              >
+                <img :src="image.previewUrl" alt="Ảnh minh chứng" />
+              </button>
+            </div>
+          </section>
+
+          <section class="maintenance-signature-section">
+            <h3>Ký xác nhận nghiệm thu trực tiếp:</h3>
+            <div class="maintenance-signature-list">
+              <div class="maintenance-signature-card">
+                <strong>1. Nhân viên thực hiện</strong>
+                <div class="maintenance-signature-placeholder"></div>
+                <span>Xóa ký lại</span>
+              </div>
+              <div class="maintenance-signature-card">
+                <strong>2. Trưởng ca kỹ thuật</strong>
+                <div class="maintenance-signature-placeholder"></div>
+                <span>Xóa ký lại</span>
+              </div>
+              <div class="maintenance-signature-card">
+                <strong>3. Đối tác giám sát</strong>
+                <div class="maintenance-signature-placeholder"></div>
+                <span>Xóa ký lại</span>
+              </div>
+            </div>
+          </section>
+        </div>
+
+        <footer class="maintenance-form-footer">
+          <button
+            type="button"
+            class="maintenance-cancel-button"
+            @click="closeMaintenanceForm"
+          >
+            Hủy
+          </button>
+          <button type="button" class="maintenance-save-button">
+            Lưu phiếu bảo trì
+          </button>
+        </footer>
+      </section>
+    </div>
+
+    <div
+      v-if="isQrScannerOpen"
+      class="qr-scanner-overlay"
+      @click.self="closeQrScanner"
+    >
+      <section
+        class="qr-scanner-modal"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Quét QR tên thiết bị"
+      >
+        <header class="qr-scanner-header">
+          <h3>{{ isReadingQrImage ? "Đọc ảnh QR" : "Quét QR thiết bị" }}</h3>
+          <button
+            type="button"
+            aria-label="Đóng khung quét QR"
+            @click="closeQrScanner"
+          >
+            &times;
+          </button>
+        </header>
+        <div :id="qrReaderId" ref="qrReaderElement" class="qr-reader"></div>
+        <p v-if="isReadingQrImage" class="qr-scanner-hint">
+          Đang đọc mã QR từ ảnh...
+        </p>
+        <p v-else class="qr-scanner-hint">
+          Đưa mã QR chứa tên thiết bị vào khung quét.
+        </p>
+      </section>
+    </div>
+  </Teleport>
 </template>
 
 <style>
@@ -789,7 +1271,7 @@ const handleDeleteEvidence = async (image) => {
 .image-modal {
   position: fixed;
   inset: 0;
-  z-index: 9999;
+  z-index: 10002;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -922,5 +1404,505 @@ const handleDeleteEvidence = async (image) => {
   color: red;
   border: none;
   background: transparent;
+}
+
+/* ==========================================================================
+   Modal phiếu bảo trì — dùng biến theme, tự đổi theo dark/light
+   ========================================================================== */
+
+/* Nút "Điền phiếu" trong bảng weekly plan */
+.task_col.forms .fill-maintenance-form {
+  display: block;
+  width: 100%;
+  margin-top: 4px;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: var(--color-primary);
+  color: #ffffff;
+  font-family: var(--font-body);
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background-color var(--transition-fast);
+}
+
+.task_col.forms .fill-maintenance-form:hover {
+  background: var(--color-primary-dark);
+}
+
+/* ---- Lớp nền + khung modal ---- */
+.maintenance-form-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 10000;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  padding: 24px;
+  background: rgba(15, 23, 42, 0.62);
+}
+
+.maintenance-form-modal {
+  display: flex;
+  flex-direction: column;
+  width: min(600px, 100%);
+  max-height: 88vh;
+  overflow: hidden;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  background: var(--color-bg);
+  color: var(--color-text);
+  box-shadow: 0 16px 48px rgba(0, 0, 0, 0.35);
+}
+
+.maintenance-form-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-shrink: 0;
+  margin: 0 20px;
+  padding: 17px 0 13px;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.maintenance-form-header h2 {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 800;
+  color: var(--color-text);
+}
+
+.maintenance-form-close {
+  width: 30px;
+  height: 30px;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--color-text-light);
+  font-size: 22px;
+  line-height: 1;
+  cursor: pointer;
+  transition: background-color var(--transition-fast), color var(--transition-fast);
+}
+
+.maintenance-form-close:hover {
+  background: var(--color-bg-mute);
+  color: var(--color-danger);
+}
+
+.maintenance-form-body {
+  overflow-y: auto;
+  padding: 14px 20px 20px;
+}
+
+/* ---- Ngày làm việc + tên thiết bị ---- */
+.maintenance-date {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-bottom: 14px;
+  padding: 12px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-bg-soft);
+  color: var(--color-text-light);
+  font-size: 12px;
+}
+
+.maintenance-date strong {
+  color: var(--color-text);
+  font-size: 13px;
+}
+
+.maintenance-field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  margin: 0 0 13px;
+  color: var(--color-text-light);
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+}
+
+/* Lưu ý: ở dark mode, rule `:root[data-theme="dark"] input` trong main.css
+   sẽ đổi nền input sang --color-bg-mute (đúng ý muốn) */
+.maintenance-field input,
+.maintenance-answer-input {
+  width: 100%;
+  min-height: 36px;
+  padding: 8px 10px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-bg);
+  color: var(--color-text);
+  font-size: 12px;
+  text-transform: none;
+}
+
+.equipment-name-controls {
+  display: flex;
+  align-items: stretch;
+  gap: 7px;
+}
+
+.equipment-name-controls input[type="text"] {
+  flex: 1;
+  min-width: 0;
+  width: auto;
+}
+
+.qr-action-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  gap: 6px;
+  min-height: 36px;
+  padding: 0 11px;
+  border: 0;
+  border-radius: var(--radius-md);
+  color: #ffffff;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.qr-camera-button {
+  width: 38px;
+  padding: 0;
+  background: #4f46e5;
+}
+
+.qr-camera-button:hover {
+  background: #4338ca;
+}
+
+.qr-image-button {
+  background: #059669;
+  text-transform: none;
+}
+
+.qr-image-button:hover {
+  background: #047857;
+}
+
+.qr-image-button input {
+  display: none;
+}
+
+.qr-scan-notice {
+  margin: 5px 0 0;
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: none;
+}
+
+.qr-scan-notice.is-success {
+  color: #059669;
+}
+
+.qr-scan-notice.is-error {
+  color: var(--color-danger);
+}
+
+.maintenance-section-title,
+.maintenance-evidence-section h3,
+.maintenance-signature-section h3 {
+  margin: 14px 0 8px;
+  font-size: 13px;
+  color: var(--color-text);
+}
+
+/* ---- Danh sách câu hỏi ---- */
+.maintenance-question-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.maintenance-question-card {
+  padding: 12px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-bg-soft);
+}
+
+.maintenance-question-heading {
+  display: block;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--color-text);
+}
+
+.maintenance-question-description {
+  margin: 5px 0 8px;
+  color: var(--color-text-light);
+  font-size: 11px;
+  line-height: 1.5;
+  white-space: pre-line;
+}
+
+.maintenance-radio-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  margin-top: 8px;
+}
+
+.maintenance-radio-option {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  padding: 7px 10px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-bg);
+  color: var(--color-text);
+  font-size: 11px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+/* base.css set input { width: 100% } nên radio phải ghi đè lại */
+.maintenance-radio-option input {
+  width: auto;
+  margin: 0;
+  accent-color: var(--color-primary);
+}
+
+.maintenance-answer-input {
+  margin-top: 8px;
+}
+
+.maintenance-answer-type {
+  display: block;
+  margin-top: 8px;
+  color: var(--color-text-light);
+  font-size: 11px;
+}
+
+.maintenance-form-message {
+  padding: 18px 10px;
+  color: var(--color-text-light);
+  font-size: 12px;
+  text-align: center;
+}
+
+.maintenance-form-message.is-error {
+  color: var(--color-danger);
+}
+
+/* ---- Ảnh minh chứng + chữ ký ---- */
+.maintenance-evidence-section,
+.maintenance-signature-section {
+  margin-top: 16px;
+  padding-top: 12px;
+  border-top: 1px solid var(--color-border);
+}
+
+.maintenance-evidence-upload {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 9px 13px;
+  border-radius: 9px;
+  background: #059669;
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.maintenance-evidence-upload:hover {
+  background: #047857;
+}
+
+.maintenance-evidence-upload input {
+  display: none;
+}
+
+.maintenance-evidence-gallery {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.maintenance-evidence-item {
+  width: 76px;
+  height: 76px;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  background: #ffffff;
+  cursor: pointer;
+}
+
+.maintenance-evidence-item img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.maintenance-signature-list {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 9px;
+}
+
+.maintenance-signature-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-bg-soft);
+  color: var(--color-text);
+  font-size: 10px;
+}
+
+/* Ô ký luôn nền trắng ở cả 2 theme: nét ký thường màu đen,
+   nền tối sẽ làm chữ ký biến mất */
+.maintenance-signature-placeholder {
+  height: 72px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  background: #ffffff;
+}
+
+.maintenance-signature-card span {
+  color: var(--color-danger);
+  cursor: pointer;
+}
+
+/* ---- Footer ---- */
+.maintenance-form-footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  flex-shrink: 0;
+  padding: 12px 20px 16px;
+  border-top: 1px solid var(--color-border);
+}
+
+.maintenance-form-footer button {
+  padding: 9px 14px;
+  border: 0;
+  border-radius: var(--radius-md);
+  font-family: var(--font-body);
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background-color var(--transition-fast);
+}
+
+.maintenance-cancel-button {
+  background: var(--color-bg-mute);
+  color: var(--color-text-light);
+}
+.maintenance-cancel-button:hover {
+  background: var(--color-border);
+}
+
+.maintenance-save-button {
+  background: var(--color-primary);
+  color: #ffffff;
+}
+
+.qr-scanner-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 10005;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  background: rgba(15, 23, 42, 0.72);
+}
+
+.qr-scanner-modal {
+  width: min(420px, 100%);
+  padding: 16px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-bg);
+  color: var(--color-text);
+  box-shadow: var(--shadow-md);
+}
+
+.qr-scanner-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 12px;
+}
+
+.qr-scanner-header h3 {
+  margin: 0;
+  font-size: 15px;
+}
+
+.qr-scanner-header button {
+  border: 0;
+  background: transparent;
+  color: var(--color-text-light);
+  font-size: 24px;
+  cursor: pointer;
+}
+
+.qr-reader {
+  width: 100%;
+  min-height: 250px;
+  overflow: hidden;
+  border-radius: var(--radius-sm);
+  background: #0f172a;
+}
+
+.qr-reader video {
+  width: 100% !important;
+  object-fit: cover;
+}
+
+.qr-scanner-hint {
+  margin: 10px 0 0;
+  color: var(--color-text-light);
+  font-size: 12px;
+  text-align: center;
+}
+.maintenance-save-button:hover {
+  background: var(--color-primary-dark);
+}
+
+@media (max-width: 560px) {
+  .maintenance-form-overlay {
+    padding: 10px;
+  }
+
+  .maintenance-form-modal {
+    max-height: 94vh;
+    border-radius: var(--radius-md);
+  }
+
+  .maintenance-signature-list {
+    grid-template-columns: 1fr;
+  }
+
+  .equipment-name-controls {
+    flex-wrap: wrap;
+  }
+
+  .equipment-name-controls input[type="text"] {
+    flex-basis: 100%;
+  }
+
+  .qr-image-button {
+    flex: 1;
+  }
 }
 </style>

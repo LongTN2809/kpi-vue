@@ -1,37 +1,160 @@
 <script setup>
-import { ref, onMounted } from "vue";
+import { computed, ref, onMounted } from "vue";
 import { maintenanceServices } from "@/services/maintenanceServices";
 
 // Load cac folder cha va con cho phan sidebar trai
 const allFolders = ref([]);
 const folder_groups = new Map();
 const rootFolders = ref([]);
+const selectedParentId = ref("");
+const selectedChildId = ref("");
+const formName = ref("");
+const questions = ref([]);
+const formError = ref("");
+const formSuccess = ref("");
+const isSaving = ref(false);
+
+const childFolders = computed(() =>
+  allFolders.value.filter(
+    (folder) => folder.parent_id === selectedParentId.value,
+  ),
+);
+
 const loadFolders = async () => {
   allFolders.value = await maintenanceServices.getAllFolders();
 };
 // Ham phan nhom
 const separate = () => {
+  rootFolders.value = [];
+  folder_groups.clear();
+
   // Chuan bi children cho tung folder
   allFolders.value.forEach((folder) => {
     folder.children = [];
     folder_groups.set(folder.id, folder);
   });
 
-  console.log(folder_groups);
-
-  allFolders.value.forEach((folder, index) => {
+  allFolders.value.forEach((folder) => {
     if (folder.parent_id != null) {
       const parent = folder_groups.get(folder.parent_id);
-      parent.children.push(folder);
+      if (parent) parent.children.push(folder);
     } else {
       rootFolders.value.push(folder);
     }
   });
 };
 
+const createQuestion = () => ({
+  question_title: "",
+  description: "",
+  answer_type: "radio",
+  options: "YES, NO, N/A",
+});
+
+const addQuestion = () => {
+  questions.value.push(createQuestion());
+};
+
+const removeQuestion = (index) => {
+  questions.value.splice(index, 1);
+};
+
+const onParentFolderChange = () => {
+  selectedChildId.value = "";
+};
+
+const validateForm = () => {
+  if (!formName.value.trim()) {
+    return "Vui lòng nhập tên biểu mẫu.";
+  }
+
+  if (!selectedParentId.value) {
+    return "Vui lòng chọn thư mục cha.";
+  }
+
+  if (questions.value.length === 0) {
+    return "Vui lòng thêm ít nhất một bước kiểm tra.";
+  }
+
+  for (let index = 0; index < questions.value.length; index += 1) {
+    const question = questions.value[index];
+
+    if (!question.question_title.trim()) {
+      return `Vui lòng nhập tiêu đề câu hỏi ở bước ${index + 1}.`;
+    }
+
+    if (!question.answer_type) {
+      return `Vui lòng chọn kiểu trả lời ở bước ${index + 1}.`;
+    }
+
+    if (
+      question.answer_type === "radio" &&
+      !question.options.trim()
+    ) {
+      return `Vui lòng nhập các lựa chọn ở bước ${index + 1}.`;
+    }
+  }
+
+  return "";
+};
+
+const submitForm = async () => {
+  formError.value = "";
+  formSuccess.value = "";
+
+  const validationError = validateForm();
+  if (validationError) {
+    formError.value = validationError;
+    return;
+  }
+
+  isSaving.value = true;
+
+  try {
+    const form = await maintenanceServices.createForm({
+      form_name: formName.value.trim(),
+      folder_id: selectedParentId.value,
+      sub_folder_id: selectedChildId.value || null,
+    });
+
+    const questionRows = questions.value.map((question, index) => ({
+      form_id: form.id,
+      step_order: index + 1,
+      question_title: question.question_title.trim(),
+      description: question.description.trim() || null,
+      answer_type: question.answer_type,
+      options:
+        question.answer_type === "radio"
+          ? question.options.trim()
+          : null,
+    }));
+
+    await maintenanceServices.createFormQuestions(questionRows);
+
+    formSuccess.value = "Tạo biểu mẫu bảo trì thành công.";
+    formName.value = "";
+    selectedParentId.value = "";
+    selectedChildId.value = "";
+    questions.value = [createQuestion()];
+  } catch (error) {
+    console.error("Lỗi tạo biểu mẫu bảo trì:", error);
+    formError.value =
+      error?.message || "Không thể tạo biểu mẫu bảo trì.";
+  } finally {
+    isSaving.value = false;
+  }
+};
+
 onMounted(async () => {
-  await loadFolders();
-  separate();
+  try {
+    await loadFolders();
+    separate();
+    addQuestion();
+  } catch (error) {
+    console.error("Lỗi tải thư mục bảo trì:", error);
+    formError.value =
+      error?.message || "Không thể tải danh sách thư mục.";
+  }
 });
 </script>
 
@@ -78,6 +201,7 @@ onMounted(async () => {
           <div class="form-group">
             <label>TÊN FORM HỆ THỐNG</label>
             <input
+              v-model="formName"
               type="text"
               placeholder="Ví dụ: COOLING TOWER, MÁY PHÁT ĐIỆN"
             />
@@ -85,55 +209,103 @@ onMounted(async () => {
 
           <div class="form-group">
             <label>THƯ MỤC CHỈ ĐỊNH LƯU TRỮ</label>
-            <select>
-              <option>Hệ điện</option>
-              <option>Hệ lạnh</option>
+            <select
+              v-model="selectedParentId"
+              @change="onParentFolderChange"
+            >
+              <option value="">Chọn thư mục cha</option>
+              <option
+                v-for="folder in rootFolders"
+                :key="folder.id"
+                :value="folder.id"
+              >
+                {{ folder.name }}
+              </option>
             </select>
           </div>
 
           <div class="form-group">
             <label>THƯ MỤC CON LƯU TRỮ</label>
-            <select>
-              <option>Không chọn (dùng thư mục cha)</option>
-              <option>Máy phát</option>
-              <option>UPS</option>
+            <select
+              v-model="selectedChildId"
+              :disabled="!selectedParentId"
+            >
+              <option value="">Không chọn (dùng thư mục cha)</option>
+              <option
+                v-for="folder in childFolders"
+                :key="folder.id"
+                :value="folder.id"
+              >
+                {{ folder.name }}
+              </option>
             </select>
           </div>
 
           <div class="section-title">HẠNG MỤC KIỂM TRA & CÂU HỎI</div>
 
-          <div class="question-card">
+          <div
+            v-for="(question, index) in questions"
+            :key="index"
+            class="question-card"
+          >
             <div class="question-header">
-              <strong>Bước 1</strong>
-              <button class="btn-delete">🗑 Xóa</button>
+              <strong>Bước {{ index + 1 }}</strong>
+              <button
+                type="button"
+                class="btn-delete"
+                @click="removeQuestion(index)"
+              >
+                🗑 Xóa
+              </button>
             </div>
 
             <input
+              v-model="question.question_title"
               type="text"
               placeholder="Tên câu hỏi (ví dụ: KIỂM TRA ĐIỆN ÁP TRỤC)"
             />
             <textarea
+              v-model="question.description"
               placeholder="Mô tả quy trình kiểm tra cụ thể..."
             ></textarea>
 
             <div class="form-row">
               <div>
                 <label>KIỂU TRẢ LỜI</label>
-                <select>
-                  <option>Lựa chọn (Radio Button)</option>
+                <select v-model="question.answer_type">
+                  <option value="radio">Lựa chọn (Radio Button)</option>
                   <option value="text">Văn bản</option>
                   <option value="date">Ngày</option>
                 </select>
               </div>
-              <div>
+              <div v-if="question.answer_type === 'radio'">
                 <label>CÁC LỰA CHỌN CÂU TRẢ LỜI</label>
-                <input type="text" value="YES, NO, N/A" />
+                <input
+                  v-model="question.options"
+                  type="text"
+                  placeholder="YES, NO, N/A"
+                />
               </div>
             </div>
           </div>
 
-          <button class="btn-add">＋ Thêm bước kiểm tra mới</button>
-          <button class="btn-submit">TẠO BIỂU MẪU MỚI</button>
+          <button type="button" class="btn-add" @click="addQuestion">
+            ＋ Thêm bước kiểm tra mới
+          </button>
+          <p v-if="formError" class="form-message form-error">
+            {{ formError }}
+          </p>
+          <p v-if="formSuccess" class="form-message form-success">
+            {{ formSuccess }}
+          </p>
+          <button
+            type="button"
+            class="btn-submit"
+            :disabled="isSaving"
+            @click="submitForm"
+          >
+            {{ isSaving ? "ĐANG TẠO..." : "TẠO BIỂU MẪU MỚI" }}
+          </button>
         </main>
 
         <!-- Thư viện biểu mẫu -->
@@ -395,6 +567,10 @@ onMounted(async () => {
   border-radius: var(--radius-md);
 }
 
+.question-card + .question-card {
+  margin-top: 0.75rem;
+}
+
 .question-header {
   display: flex;
   align-items: center;
@@ -479,6 +655,28 @@ onMounted(async () => {
 }
 .btn-submit:hover {
   background-color: var(--color-primary-dark);
+}
+
+.btn-submit:disabled {
+  cursor: not-allowed;
+  opacity: 0.65;
+}
+
+.form-message {
+  margin: 0.75rem 0 0;
+  padding: 0.65rem 0.75rem;
+  border-radius: var(--radius-sm);
+  font-size: 0.8rem;
+}
+
+.form-error {
+  background-color: rgba(220, 38, 38, 0.1);
+  color: var(--color-danger);
+}
+
+.form-success {
+  background-color: rgba(22, 163, 74, 0.1);
+  color: #16a34a;
 }
 
 /* ---- Thư viện biểu mẫu ---- */
