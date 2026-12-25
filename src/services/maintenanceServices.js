@@ -174,7 +174,85 @@ export const maintenanceServices = {
     if (error) throw error;
     return data;
   },
+
+  async getMaintenanceFolder(folderId) {
+    if (!folderId) return null;
+
+    const { data, error } = await supabase
+      .from("maintenance_folders")
+      .select("id, name, parent_id")
+      .eq("id", folderId)
+      .maybeSingle();
+
+    if (error) throw error;
+    return data;
+  },
+
+  async getDirectChildFolders(parentId) {
+    if (!parentId) return [];
+
+    const { data, error } = await supabase
+      .from("maintenance_folders")
+      .select("id")
+      .eq("parent_id", parentId);
+
+    if (error) throw error;
+    return data || [];
+  },
+
+  async getFormIdsForFolder(folderId) {
+    const folder = await this.getMaintenanceFolder(folderId);
+    if (!folder) return [];
+
+    if (folder.parent_id != null) {
+      const parentId = folder.parent_id;
+      const { data, error } = await supabase
+        .from("maintenance_forms")
+        .select("id")
+        .eq("folder_id", parentId)
+        .eq("sub_folder_id", folder.id);
+
+      if (error) throw error;
+      return (data || []).map((form) => form.id);
+    }
+
+    const parentId = folder.id;
+    const childFolders = await this.getDirectChildFolders(parentId);
+    const childIds = childFolders.map((child) => child.id);
+
+    const { data: parentForms, error: parentFormsError } = await supabase
+      .from("maintenance_forms")
+      .select("id")
+      .eq("folder_id", parentId)
+      .is("sub_folder_id", null);
+
+    if (parentFormsError) throw parentFormsError;
+
+    let childForms = [];
+    if (childIds.length > 0) {
+      const { data, error } = await supabase
+        .from("maintenance_forms")
+        .select("id")
+        .eq("folder_id", parentId)
+        .in("sub_folder_id", childIds);
+
+      if (error) throw error;
+      childForms = data || [];
+    }
+
+    return [
+      ...new Set(
+        [...(parentForms || []), ...childForms].map((form) => form.id),
+      ),
+    ];
+  },
+
   async getFormOfMonth(selectedMonth, folderId) {
+    const formIds = await this.getFormIdsForFolder(folderId);
+    if (formIds.length === 0) {
+      return { forms: [], total: 0 };
+    }
+
     const year = new Date().getFullYear();
     const month = Number(selectedMonth);
 
@@ -188,10 +266,14 @@ export const maintenanceServices = {
       *,
       users (
         display_name
+      ),
+      maintenance_forms (
+        form_name, folder_id, sub_folder_id
       )
     `,
         { count: "exact" },
-      ) // <-- Join sang bảng users lấy cột display_name
+      )
+      .in("form_id", formIds)
       .gte("submitted_at", startDate)
       .lt("submitted_at", endDate)
       .order("submitted_at", { ascending: false });
@@ -202,5 +284,12 @@ export const maintenanceServices = {
     }
 
     return { forms: data, total: count };
+  },
+  async deleteFormSubmitted(formId) {
+    const { error } = await supabase
+      .from("form_submissions")
+      .delete()
+      .eq("id", formId);
+    if (error) throw error;
   },
 };

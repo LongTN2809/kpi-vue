@@ -3,7 +3,7 @@ import { computed, ref, onMounted, watch } from "vue";
 import { maintenanceServices } from "@/services/maintenanceServices";
 import MaintenanceFolderList from "@/components/maintenanceFolderList.vue";
 import { MagicString } from "vue/compiler-sfc";
-
+import FormSubmitted from "@/components/formSubmitted.vue";
 // Load cac folder cha va con cho phan sidebar trai
 const allFolders = ref([]);
 const folder_groups = new Map();
@@ -20,8 +20,11 @@ const submissionCounts = ref({
   childCounts: {},
 });
 
-const month = ref("1");
-const form_data = ref(null);
+const month = ref(new Date().getMonth() + 1);
+const form_data = ref({
+  forms: [],
+  total: 0,
+});
 const isAddFolderBoxOpen = ref(false);
 const isAddChildOpen = ref(false);
 const folder_name = ref("");
@@ -167,6 +170,7 @@ const submitForm = async () => {
 const loadFormDependOnMonth = async (id) => {
   form_data.value = await maintenanceServices.getFormOfMonth(month.value, id);
   selectedFolderId.value = id;
+  console.log(form_data.value);
 };
 
 onMounted(async () => {
@@ -293,6 +297,11 @@ const folderName = computed(() => {
   return folder ? folder.name : "";
 });
 console.log(folderName.value);
+
+const handleFormDeleted = async () => {
+  await loadFormDependOnMonth(selectedFolderId.value);
+  await loadSubmissionCounts();
+};
 </script>
 
 <template>
@@ -468,7 +477,10 @@ console.log(folderName.value);
 
           <div class="submitted-actions">
             <button>▤ Tải PDF hàng loạt</button>
-            <select v-model="month" @change="loadFormDependOnMonth">
+            <select
+              v-model="month"
+              @change="loadFormDependOnMonth(selectedFolderId)"
+            >
               <option value="1">Tháng 1</option>
               <option value="2">Tháng 2</option>
               <option value="3">Tháng 3</option>
@@ -485,7 +497,15 @@ console.log(folderName.value);
           </div>
         </div>
 
-        <div class="submitted-empty">Thư mục trống.</div>
+        <div v-if="form_data.forms.length <= 0" class="submitted-empty">
+          Thư mục trống.
+        </div>
+        <div v-else class="submitted-forms">
+          <FormSubmitted
+            :form_data="form_data"
+            @delete-form-submitted="handleFormDeleted"
+          />
+        </div>
       </section>
     </div>
   </main>
