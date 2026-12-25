@@ -105,6 +105,9 @@ const previewImageUrl = ref(null);
 const employeeSignature = ref("");
 const technicalLeadSignature = ref("");
 const partnerSupervisorSignature = ref("");
+const technicianUserId = ref("");
+const leadTechUserId = ref("");
+const partnerName = ref("");
 
 // Khi component bị hủy, giải phóng URL tạm
 onMounted(() => {
@@ -223,6 +226,9 @@ const resetMaintenanceFormFields = () => {
   employeeSignature.value = "";
   technicalLeadSignature.value = "";
   partnerSupervisorSignature.value = "";
+  technicianUserId.value = "";
+  leadTechUserId.value = "";
+  partnerName.value = "";
   qrScanNotice.value = "";
   qrScanNoticeType.value = "";
   maintenanceEvidenceError.value = "";
@@ -408,6 +414,21 @@ const saveMaintenanceSubmission = async () => {
     return;
   }
 
+  if (!technicianUserId.value) {
+    maintenanceSaveError.value = "Vui lòng chọn nhân viên thực hiện.";
+    return;
+  }
+
+  if (!leadTechUserId.value) {
+    maintenanceSaveError.value = "Vui lòng chọn trưởng ca kỹ thuật.";
+    return;
+  }
+
+  if (!partnerName.value) {
+    maintenanceSaveError.value = "Vui lòng nhập tên đối tác giám sát.";
+    return;
+  }
+
   if (
     !employeeSignature.value ||
     !technicalLeadSignature.value ||
@@ -485,6 +506,9 @@ const saveMaintenanceSubmission = async () => {
       equipment_name: equipmentName.value.trim(),
       evidence_url: evidenceUrls.length ? evidenceUrls.join("\n") : null,
       answers_data: answersData,
+      technician_id: technicianUserId.value,
+      lead_tech_id: leadTechUserId.value,
+      partner_name: partnerName.value,
       technician_signature_url: technicianSignatureUrl,
       lead_tech_signature_url: leadTechSignatureUrl,
       partner_signature_url: partnerSignatureUrl,
@@ -1255,18 +1279,58 @@ const clearMaintenanceEvidence = () => {
           <section class="maintenance-signature-section">
             <h3>Ký xác nhận nghiệm thu trực tiếp:</h3>
             <div class="maintenance-signature-list">
-              <SignaturePad
-                v-model="employeeSignature"
-                title="Nhân viên thực hiện"
-              />
-              <SignaturePad
-                v-model="technicalLeadSignature"
-                title="Trưởng ca kỹ thuật"
-              />
-              <SignaturePad
-                v-model="partnerSupervisorSignature"
-                title="Đối tác giám sát"
-              />
+              <div class="maintenance-signature-column">
+                <label class="maintenance-signature-user">
+                  <span>Nhân viên thực hiện</span>
+                  <select v-model="technicianUserId">
+                    <option value="">-- Chọn nhân viên --</option>
+                    <option
+                      v-for="staff in props.staffs"
+                      :key="staff.id"
+                      :value="staff.id"
+                    >
+                      {{ staff.display_name }}
+                    </option>
+                  </select>
+                </label>
+                <SignaturePad
+                  v-model="employeeSignature"
+                  title="Nhân viên thực hiện"
+                />
+              </div>
+              <div class="maintenance-signature-column">
+                <label class="maintenance-signature-user">
+                  <span>Trưởng ca kỹ thuật</span>
+                  <select v-model="leadTechUserId">
+                    <option value="">-- Chọn trưởng ca --</option>
+                    <option
+                      v-for="staff in props.staffs"
+                      :key="staff.id"
+                      :value="staff.id"
+                    >
+                      {{ staff.display_name }}
+                    </option>
+                  </select>
+                </label>
+                <SignaturePad
+                  v-model="technicalLeadSignature"
+                  title="Trưởng ca kỹ thuật"
+                />
+              </div>
+              <div class="maintenance-signature-column">
+                <label class="maintenance-signature-user">
+                  <span>Đối tác giám sát</span>
+                  <input
+                    v-model="partnerName"
+                    type="text"
+                    class="partner_name"
+                  />
+                </label>
+                <SignaturePad
+                  v-model="partnerSupervisorSignature"
+                  title="Đối tác giám sát"
+                />
+              </div>
             </div>
           </section>
         </div>
@@ -2028,6 +2092,31 @@ const clearMaintenanceEvidence = () => {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 9px;
+}
+
+.maintenance-signature-column,
+.maintenance-signature-user {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.maintenance-signature-user span {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--color-text);
+}
+
+.maintenance-signature-user select {
+  width: 100%;
+  min-height: 36px;
+  padding: 7px 9px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  background: var(--color-bg);
+  color: var(--color-text);
+  outline: none;
 }
 
 .maintenance-signature-card {
