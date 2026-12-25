@@ -75,7 +75,7 @@ onUnmounted(() => window.removeEventListener("keydown", onKeydown));
         <h4>{{ form.maintenance_forms.form_name }}</h4>
         <p class="meta">Tên thiết bị: {{ form.equipment_name }}</p>
         <p class="meta">Ngày nộp: {{ formatDate(form.submitted_at) }}</p>
-        <p class="staff">Nhân viên: {{ form.users.display_name }}</p>
+        <p class="staff">Nhân viên: {{ form.staff_submit.display_name }}</p>
 
         <div class="card-actions">
           <button type="button" class="act act-view" @click="openDetail(form)">
@@ -120,7 +120,9 @@ onUnmounted(() => window.removeEventListener("keydown", onKeydown));
             <p>
               <span>Ngày nộp:</span> {{ formatDate(selected.submitted_at) }}
             </p>
-            <p><span>Nhân sự nộp:</span> {{ selected.users.display_name }}</p>
+            <p>
+              <span>Nhân sự nộp:</span> {{ selected.staff_submit.display_name }}
+            </p>
           </div>
 
           <div class="detail-body">

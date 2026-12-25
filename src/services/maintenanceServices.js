@@ -156,12 +156,7 @@ export const maintenanceServices = {
 
     if (uploadError) throw uploadError;
 
-    const { data, error: urlError } = await supabase.storage
-      .from("task-evidence")
-      .createSignedUrl(filePath, 60 * 60 * 24 * 7);
-
-    if (urlError) throw urlError;
-    return data.signedUrl;
+    return filePath;
   },
 
   async createFormSubmission(submission) {
@@ -263,14 +258,20 @@ export const maintenanceServices = {
       .from("form_submissions")
       .select(
         `
-      *,
-      users (
-        display_name
-      ),
-      maintenance_forms (
-        form_name, folder_id, sub_folder_id
-      )
-    `,
+        *,
+        staff_submit:users!form_submissions_staff_submit_id_fkey (
+          display_name
+        ),
+        technician:users!form_submissions_technician_id_fkey (
+          display_name
+        ),
+        lead_tech:users!form_submissions_lead_tech_id_fkey (
+          display_name
+        ),
+        maintenance_forms (
+          form_name, folder_id, sub_folder_id
+        )
+      `,
         { count: "exact" },
       )
       .in("form_id", formIds)
@@ -291,5 +292,15 @@ export const maintenanceServices = {
       .delete()
       .eq("id", formId);
     if (error) throw error;
+  },
+
+  async getMaintenanceImageUrl(filePath) {
+    const { data, error } = await supabase.storage
+      .from("task-evidence")
+      .createSignedUrl(filePath, 60 * 60 * 24 * 7);
+
+    if (error) throw error;
+
+    return data.signedUrl;
   },
 };
