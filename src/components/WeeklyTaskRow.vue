@@ -13,7 +13,8 @@ import { autoResizeTextareas } from "@/helpers/weeklyPlan/autoResizes";
 import { taskServices } from "@/services/taskServices";
 import { maintenanceServices } from "@/services/maintenanceServices";
 import { Html5Qrcode } from "html5-qrcode";
-
+import SignaturePad from "@/components/SignaturePad.vue";
+// import { userServices } from "@/services/userServices";
 // Data setup
 const groups = [
   { id: 1, label: "Bảo trì" },
@@ -46,16 +47,20 @@ const isLoadingQuestions = ref(false);
 const maintenanceQuestions = ref([]);
 const maintenanceFormError = ref("");
 const maintenanceEvidenceError = ref("");
-const isUploadingEvidence = ref(false);
+const isUploadingWeeklyEvidence = ref(false);
+const weeklyEvidenceError = ref("");
 const equipmentName = ref("");
 const maintenanceAnswers = ref({});
+const maintenanceEvidenceItems = ref([]);
+const maintenanceSaveError = ref("");
+const isSavingMaintenance = ref(false);
 const isQrScannerOpen = ref(false);
 const isReadingQrImage = ref(false);
 const qrScanNotice = ref("");
 const qrScanNoticeType = ref("");
 const qrReaderId = useId();
 const qrReaderElement = ref(null);
-
+const currentUser = ref(null);
 let qrScanner = null;
 let qrScannerStarted = false;
 let qrScannerCleanupPromise = null;
@@ -72,6 +77,10 @@ const previousStaffIds = ref([]);
 let saveTimeOut = null;
 
 const props = defineProps({
+  userId: {
+    type: String,
+    default: null,
+  },
   taskDate: Object,
   task: Object,
   staffs: Array,
@@ -93,6 +102,9 @@ const props = defineProps({
 const evidenceImages = ref([]);
 
 const previewImageUrl = ref(null);
+const employeeSignature = ref("");
+const technicalLeadSignature = ref("");
+const partnerSupervisorSignature = ref("");
 
 // Khi component bị hủy, giải phóng URL tạm
 onMounted(() => {
@@ -150,8 +162,8 @@ const selectedMaintenanceForm = computed(() =>
   filteredForms.value.find((form) => form.id === dataRow.value.form),
 );
 
-const canFillMaintenanceForm = computed(
-  () => Boolean(selectedMaintenanceForm.value),
+const canFillMaintenanceForm = computed(() =>
+  Boolean(selectedMaintenanceForm.value),
 );
 
 const workDateLabel = computed(() => {
@@ -167,6 +179,19 @@ const getAnswerOptions = (options) =>
     .split(",")
     .map((option) => option.trim())
     .filter(Boolean);
+
+const dataUrlToFile = async (dataUrl, fileName) => {
+  const response = await fetch(dataUrl);
+  const blob = await response.blob();
+  return new File([blob], fileName, { type: "image/png" });
+};
+
+const notifyMaintenanceSaveResult = (message, type) => {
+  const toast = globalThis.showCustomToast;
+  if (typeof toast === "function") {
+    toast(message, type);
+  }
+};
 
 const notifyQrResult = (message, type) => {
   const toast = globalThis.showCustomToast;
@@ -189,6 +214,19 @@ const applyScannedEquipmentName = (decodedText) => {
   equipmentName.value = value;
   notifyQrResult("Đã đọc QR thành công!", "success");
   return true;
+};
+
+const resetMaintenanceFormFields = () => {
+  clearMaintenanceEvidenceItems();
+  maintenanceAnswers.value = {};
+  equipmentName.value = "";
+  employeeSignature.value = "";
+  technicalLeadSignature.value = "";
+  partnerSupervisorSignature.value = "";
+  qrScanNotice.value = "";
+  qrScanNoticeType.value = "";
+  maintenanceEvidenceError.value = "";
+  maintenanceSaveError.value = "";
 };
 
 const closeQrScanner = async () => {
@@ -310,18 +348,18 @@ const scanQrFromImage = async (event) => {
 const openMaintenanceForm = async () => {
   if (!canFillMaintenanceForm.value) return;
 
+  resetMaintenanceFormFields();
   isMaintenanceFormOpen.value = true;
   isLoadingQuestions.value = true;
   maintenanceFormError.value = "";
-  maintenanceEvidenceError.value = "";
   maintenanceQuestions.value = [];
-  maintenanceAnswers.value = {};
-  equipmentName.value = "";
 
   try {
-    maintenanceQuestions.value = await maintenanceServices.getFormQuestions(
+    const questions = await maintenanceServices.getFormQuestions(
       selectedMaintenanceForm.value.id,
     );
+
+    maintenanceQuestions.value = questions;
   } catch (error) {
     console.error("Lỗi tải câu hỏi biểu mẫu:", error);
     maintenanceFormError.value =
@@ -334,10 +372,138 @@ const openMaintenanceForm = async () => {
 const closeMaintenanceForm = async () => {
   await closeQrScanner();
   isMaintenanceFormOpen.value = false;
+  resetMaintenanceFormFields();
+};
+
+const saveMaintenanceSubmission = async () => {
+  if (isSavingMaintenance.value) return;
+
+  maintenanceSaveError.value = "";
+  maintenanceEvidenceError.value = "";
+
+  if (!selectedMaintenanceForm.value) {
+    maintenanceSaveError.value = "Vui lòng chọn biểu mẫu bảo trì.";
+    return;
+  }
+
+  if (!equipmentName.value.trim()) {
+    maintenanceSaveError.value = "Vui lòng nhập tên thiết bị.";
+    return;
+  }
+
+  if (!props.userId) {
+    console.log("Loi khong lay duoc id user");
+    return;
+  }
+
+  const missingAnswer = maintenanceQuestions.value.find((question) => {
+    const answer = maintenanceAnswers.value[question.id];
+    return (
+      answer === undefined || answer === null || String(answer).trim() === ""
+    );
+  });
+
+  if (missingAnswer) {
+    maintenanceSaveError.value = `Vui lòng trả lời câu hỏi: ${missingAnswer.question_title}`;
+    return;
+  }
+
+  if (
+    !employeeSignature.value ||
+    !technicalLeadSignature.value ||
+    !partnerSupervisorSignature.value
+  ) {
+    maintenanceSaveError.value = "Vui lòng ký đầy đủ ba vị trí xác nhận.";
+    return;
+  }
+
+  isSavingMaintenance.value = true;
+
+  try {
+    if (!dataRow.value.taskId) {
+      await saveTask();
+    }
+
+    const taskId = dataRow.value.taskId;
+    if (!taskId) {
+      throw new Error("Không thể xác định công việc cần lưu phiếu.");
+    }
+
+    const answersData = {};
+    for (const question of maintenanceQuestions.value) {
+      const answer = maintenanceAnswers.value[question.id];
+      answersData[String(question.id)] =
+        typeof answer === "string" ? answer.trim() : answer;
+    }
+
+    const [employeeFile, leadFile, partnerFile] = await Promise.all([
+      dataUrlToFile(employeeSignature.value, "technician-signature.png"),
+      dataUrlToFile(technicalLeadSignature.value, "lead-tech-signature.png"),
+      dataUrlToFile(partnerSupervisorSignature.value, "partner-signature.png"),
+    ]);
+
+    const [technicianSignatureUrl, leadTechSignatureUrl, partnerSignatureUrl] =
+      await Promise.all([
+        maintenanceServices.uploadMaintenanceImage(
+          employeeFile,
+          taskId,
+          "technician-signature",
+        ),
+        maintenanceServices.uploadMaintenanceImage(
+          leadFile,
+          taskId,
+          "lead-tech-signature",
+        ),
+        maintenanceServices.uploadMaintenanceImage(
+          partnerFile,
+          taskId,
+          "partner-signature",
+        ),
+      ]);
+
+    const evidenceUrls = maintenanceEvidenceItems.value
+      .filter((item) => item.url)
+      .map((item) => item.url);
+
+    const temporaryEvidenceItems = maintenanceEvidenceItems.value.filter(
+      (item) => item.file,
+    );
+
+    for (let index = 0; index < temporaryEvidenceItems.length; index += 1) {
+      const evidenceUrl = await maintenanceServices.uploadMaintenanceImage(
+        temporaryEvidenceItems[index].file,
+        taskId,
+        `evidence-${index}-${Date.now()}`,
+      );
+      evidenceUrls.push(evidenceUrl);
+    }
+
+    await maintenanceServices.createFormSubmission({
+      staff_submit_id: props.userId,
+      task_id: taskId,
+      form_id: selectedMaintenanceForm.value.id,
+      equipment_name: equipmentName.value.trim(),
+      evidence_url: evidenceUrls.length ? evidenceUrls.join("\n") : null,
+      answers_data: answersData,
+      technician_signature_url: technicianSignatureUrl,
+      lead_tech_signature_url: leadTechSignatureUrl,
+      partner_signature_url: partnerSignatureUrl,
+    });
+
+    notifyMaintenanceSaveResult("Lưu phiếu bảo trì thành công!", "success");
+    await closeMaintenanceForm();
+  } catch (error) {
+    console.error("Lỗi lưu phiếu bảo trì:", error);
+    maintenanceSaveError.value =
+      error?.message || "Không thể lưu phiếu bảo trì.";
+  } finally {
+    isSavingMaintenance.value = false;
+  }
 };
 
 onBeforeUnmount(() => {
   void closeQrScanner();
+  clearMaintenanceEvidenceItems();
 });
 
 // Kiểm tra dòng công việc có dữ liệu cần lưu không
@@ -535,13 +701,13 @@ const handleDeleteTask = () => {
   emit("delete-task", props.task.id);
 };
 
-const handleImageChange = async (event) => {
+const handleWeeklyImageChange = async (event) => {
   const files = Array.from(event.target.files);
 
   if (files.length === 0) return;
 
-  maintenanceEvidenceError.value = "";
-  isUploadingEvidence.value = true;
+  weeklyEvidenceError.value = "";
+  isUploadingWeeklyEvidence.value = true;
   try {
     if (!dataRow.value.taskId) {
       await saveTask();
@@ -565,13 +731,31 @@ const handleImageChange = async (event) => {
     await loadEvidenceImages(taskId);
   } catch (error) {
     console.error("Lỗi thêm ảnh minh chứng:", error);
-    maintenanceEvidenceError.value =
+    weeklyEvidenceError.value =
       error?.message || "Không thể tải ảnh minh chứng lên.";
   } finally {
-    isUploadingEvidence.value = false;
+    isUploadingWeeklyEvidence.value = false;
     // Cho phép chọn lại cùng một file ở lần tiếp theo
     event.target.value = "";
   }
+};
+
+const handleMaintenanceImageChange = (event) => {
+  const files = Array.from(event.target.files || []);
+  if (files.length === 0) return;
+
+  maintenanceEvidenceError.value = "";
+
+  for (const file of files) {
+    maintenanceEvidenceItems.value.push({
+      id: `temp-${Date.now()}-${Math.random().toString(36).slice(2)}`,
+      file,
+      previewUrl: URL.createObjectURL(file),
+      url: null,
+    });
+  }
+
+  event.target.value = "";
 };
 
 const loadEvidenceImages = async (taskId) => {
@@ -621,6 +805,35 @@ const handleDeleteEvidence = async (image) => {
   } catch (error) {
     console.log("Lỗi khi xoá ảnh minh chứng", error);
   }
+};
+
+const removeMaintenanceEvidence = (itemId) => {
+  const item = maintenanceEvidenceItems.value.find(
+    (current) => current.id === itemId,
+  );
+
+  if (item?.file) {
+    URL.revokeObjectURL(item.previewUrl);
+  }
+
+  maintenanceEvidenceItems.value = maintenanceEvidenceItems.value.filter(
+    (current) => current.id !== itemId,
+  );
+};
+
+const clearMaintenanceEvidenceItems = () => {
+  for (const item of maintenanceEvidenceItems.value) {
+    if (item.file) {
+      URL.revokeObjectURL(item.previewUrl);
+    }
+  }
+
+  maintenanceEvidenceItems.value = [];
+};
+
+const clearMaintenanceEvidence = () => {
+  clearMaintenanceEvidenceItems();
+  maintenanceEvidenceError.value = "";
 };
 </script>
 
@@ -685,7 +898,7 @@ const handleDeleteEvidence = async (image) => {
               type="file"
               accept="image/jpeg,image/png,image/webp"
               multiple
-              @change="handleImageChange"
+              @change="handleWeeklyImageChange"
             />
             <span class="evidence-add-icon">+</span>
             <span>Thêm ảnh</span>
@@ -902,11 +1115,7 @@ const handleDeleteEvidence = async (image) => {
                 <i class="fa-solid fa-qrcode"></i>
               </button>
               <label class="qr-action-button qr-image-button">
-                <input
-                  type="file"
-                  accept="image/*"
-                  @change="scanQrFromImage"
-                />
+                <input type="file" accept="image/*" @change="scanQrFromImage" />
                 <i class="fa-solid fa-image"></i>
                 <span>Tải ảnh QR</span>
               </label>
@@ -947,7 +1156,10 @@ const handleDeleteEvidence = async (image) => {
               <strong class="maintenance-question-heading">
                 {{ question.step_order }}. {{ question.question_title }}
               </strong>
-              <p v-if="question.description" class="maintenance-question-description">
+              <p
+                v-if="question.description"
+                class="maintenance-question-description"
+              >
                 {{ question.description }}
               </p>
 
@@ -995,12 +1207,20 @@ const handleDeleteEvidence = async (image) => {
                 type="file"
                 accept="image/jpeg,image/png,image/webp"
                 multiple
-                :disabled="isUploadingEvidence"
-                @change="handleImageChange"
+                @change="handleMaintenanceImageChange"
               />
               <i class="fa-solid fa-image"></i>
-              {{ isUploadingEvidence ? "Đang tải ảnh..." : "Tải ảnh minh chứng" }}
+              Tải ảnh minh chứng
             </label>
+            <button
+              v-if="maintenanceEvidenceItems.length"
+              type="button"
+              class="maintenance-evidence-clear"
+              @click="clearMaintenanceEvidence"
+            >
+              <i class="fa-solid fa-trash"></i>
+              Xóa tất cả ảnh
+            </button>
             <p
               v-if="maintenanceEvidenceError"
               class="maintenance-form-message is-error"
@@ -1008,11 +1228,11 @@ const handleDeleteEvidence = async (image) => {
               {{ maintenanceEvidenceError }}
             </p>
             <div
-              v-if="evidenceImages.length"
+              v-if="maintenanceEvidenceItems.length"
               class="maintenance-evidence-gallery"
             >
               <button
-                v-for="image in evidenceImages"
+                v-for="image in maintenanceEvidenceItems"
                 :key="image.id"
                 type="button"
                 class="maintenance-evidence-item"
@@ -1020,6 +1240,14 @@ const handleDeleteEvidence = async (image) => {
                 @click="openEvidencePreview(image.previewUrl)"
               >
                 <img :src="image.previewUrl" alt="Ảnh minh chứng" />
+                <span
+                  class="maintenance-evidence-remove"
+                  role="button"
+                  :aria-label="`Xóa ảnh minh chứng ${image.id}`"
+                  @click.stop="removeMaintenanceEvidence(image.id)"
+                >
+                  &times;
+                </span>
               </button>
             </div>
           </section>
@@ -1027,21 +1255,18 @@ const handleDeleteEvidence = async (image) => {
           <section class="maintenance-signature-section">
             <h3>Ký xác nhận nghiệm thu trực tiếp:</h3>
             <div class="maintenance-signature-list">
-              <div class="maintenance-signature-card">
-                <strong>1. Nhân viên thực hiện</strong>
-                <div class="maintenance-signature-placeholder"></div>
-                <span>Xóa ký lại</span>
-              </div>
-              <div class="maintenance-signature-card">
-                <strong>2. Trưởng ca kỹ thuật</strong>
-                <div class="maintenance-signature-placeholder"></div>
-                <span>Xóa ký lại</span>
-              </div>
-              <div class="maintenance-signature-card">
-                <strong>3. Đối tác giám sát</strong>
-                <div class="maintenance-signature-placeholder"></div>
-                <span>Xóa ký lại</span>
-              </div>
+              <SignaturePad
+                v-model="employeeSignature"
+                title="Nhân viên thực hiện"
+              />
+              <SignaturePad
+                v-model="technicalLeadSignature"
+                title="Trưởng ca kỹ thuật"
+              />
+              <SignaturePad
+                v-model="partnerSupervisorSignature"
+                title="Đối tác giám sát"
+              />
             </div>
           </section>
         </div>
@@ -1054,8 +1279,19 @@ const handleDeleteEvidence = async (image) => {
           >
             Hủy
           </button>
-          <button type="button" class="maintenance-save-button">
-            Lưu phiếu bảo trì
+          <p
+            v-if="maintenanceSaveError"
+            class="maintenance-form-message is-error maintenance-save-error"
+          >
+            {{ maintenanceSaveError }}
+          </p>
+          <button
+            type="button"
+            class="maintenance-save-button"
+            :disabled="isSavingMaintenance"
+            @click="saveMaintenanceSubmission"
+          >
+            {{ isSavingMaintenance ? "Đang lưu..." : "Lưu phiếu bảo trì" }}
           </button>
         </footer>
       </section>
@@ -1483,7 +1719,9 @@ const handleDeleteEvidence = async (image) => {
   font-size: 22px;
   line-height: 1;
   cursor: pointer;
-  transition: background-color var(--transition-fast), color var(--transition-fast);
+  transition:
+    background-color var(--transition-fast),
+    color var(--transition-fast);
 }
 
 .maintenance-form-close:hover {
@@ -1720,6 +1958,26 @@ const handleDeleteEvidence = async (image) => {
   background: #047857;
 }
 
+.maintenance-evidence-clear {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  margin-left: 8px;
+  padding: 9px 13px;
+  border: 0;
+  border-radius: 9px;
+  background: var(--color-danger);
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.maintenance-evidence-clear:disabled {
+  cursor: not-allowed;
+  opacity: 0.65;
+}
+
 .maintenance-evidence-upload input {
   display: none;
 }
@@ -1732,6 +1990,7 @@ const handleDeleteEvidence = async (image) => {
 }
 
 .maintenance-evidence-item {
+  position: relative;
   width: 76px;
   height: 76px;
   padding: 0;
@@ -1747,6 +2006,22 @@ const handleDeleteEvidence = async (image) => {
   width: 100%;
   height: 100%;
   object-fit: cover;
+}
+
+.maintenance-evidence-remove {
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: rgba(220, 38, 38, 0.92);
+  color: #ffffff;
+  font-size: 15px;
+  line-height: 1;
 }
 
 .maintenance-signature-list {
@@ -1877,6 +2152,17 @@ const handleDeleteEvidence = async (image) => {
 }
 .maintenance-save-button:hover {
   background: var(--color-primary-dark);
+}
+
+.maintenance-save-button:disabled {
+  cursor: not-allowed;
+  opacity: 0.65;
+}
+
+.maintenance-save-error {
+  margin: 0 auto 0 0;
+  padding: 0;
+  text-align: left;
 }
 
 @media (max-width: 560px) {

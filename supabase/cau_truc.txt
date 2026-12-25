@@ -1,23 +1,17 @@
-| table_name       | column_name              | data_type                   | udt_name         | is_nullable | column_default            |
-| ---------------- | ------------------------ | --------------------------- | ---------------- | ----------- | ------------------------- |
-| form_questions   | id                       | integer                     | int4             | NO          | null                      |
-| form_questions   | form_id                  | integer                     | int4             | NO          | null                      |
-| form_questions   | step_order               | integer                     | int4             | NO          | null                      |
-| form_questions   | question_title           | character varying           | varchar          | NO          | null                      |
-| form_questions   | description              | text                        | text             | YES         | null                      |
-| form_questions   | answer_type              | USER-DEFINED                | answer_type_enum | YES         | 'radio'::answer_type_enum |
-| form_questions   | options                  | character varying           | varchar          | YES         | null                      |
-| form_questions   | created_at               | timestamp without time zone | timestamp        | YES         | now()                     |
-| form_submissions | id                       | integer                     | int4             | NO          | null                      |
-| form_submissions | task_id                  | integer                     | int4             | NO          | null                      |
-| form_submissions | form_id                  | integer                     | int4             | NO          | null                      |
-| form_submissions | evidence_url             | text                        | text             | YES         | null                      |
-| form_submissions | answers_data             | jsonb                       | jsonb            | YES         | null                      |
-| form_submissions | technician_id            | integer                     | int4             | YES         | null                      |
-| form_submissions | technician_signature_url | text                        | text             | YES         | null                      |
-| form_submissions | lead_tech_id             | integer                     | int4             | YES         | null                      |
-| form_submissions | lead_tech_signature_url  | text                        | text             | YES         | null                      |
-| form_submissions | partner_name             | character varying           | varchar          | YES         | null                      |
-| form_submissions | partner_signature_url    | text                        | text             | YES         | null                      |
-| form_submissions | pdf_file_url             | text                        | text             | YES         | null                      |
-| form_submissions | submitted_at             | timestamp without time zone | timestamp        | YES         | now()                     |
+| bang_con            | cot_khoa_ngoai        | bang_cha            | cot_duoc_tham_chieu | on_delete | ten_khoa_ngoai                        |
+| ------------------- | --------------------- | ------------------- | ------------------- | --------- | ------------------------------------- |
+| form_questions      | form_id               | maintenance_forms   | id                  | NO ACTION | form_questions_form_id_fkey           |
+| form_submissions    | form_id               | maintenance_forms   | id                  | NO ACTION | form_submissions_form_id_fkey         |
+| form_submissions    | staff_submit_id       | users               | id                  | NO ACTION | form_submissions_staff_submit_id_fkey |
+| form_submissions    | task_id               | tasks               | id                  | NO ACTION | form_submissions_task_id_fkey         |
+| maintenance_folders | parent_id             | maintenance_folders | id                  | NO ACTION | maintenance_folders_parent_id_fkey    |
+| maintenance_forms   | folder_id             | maintenance_folders | id                  | NO ACTION | maintenance_forms_folder_id_fkey      |
+| maintenance_forms   | sub_folder_id         | maintenance_folders | id                  | NO ACTION | maintenance_forms_sub_folder_id_fkey  |
+| task_evidence       | task_id               | tasks               | id                  | CASCADE   | task_evidence_task_id_fkey            |
+| tasks               | group                 | groups              | group_Id            | NO ACTION | tasks_group_fkey                      |
+| tasks               | maintenance_form_id   | maintenance_forms   | id                  | NO ACTION | tasks_maintenance_form_id_fkey        |
+| tasks               | maintenance_system_id | maintenance_folders | id                  | NO ACTION | tasks_maintenance_system_id_fkey      |
+| tasks               | parent_task_id        | tasks               | id                  | NO ACTION | tasks_parent_task_id_fkey             |
+| tasks               | week_id               | weeks               | id                  | CASCADE   | tasks_week_id_fkey                    |
+| users_tasks         | user_id               | users               | id                  | CASCADE   | fk_users_tasks_users                  |
+| users_tasks         | task_id               | tasks               | id                  | CASCADE   | users_tasks_task_id_fkey              |

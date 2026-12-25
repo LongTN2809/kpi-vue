@@ -26,7 +26,7 @@ const allStaffs = ref([]);
 const allFolders = ref([]);
 const allForms = ref([]);
 const allTasks = ref([]);
-
+const currentId = ref(null);
 const headers = [
   "NGÀY",
   "CA LÀM",
@@ -356,6 +356,10 @@ const handleTaskUpdated = async () => {
   await loadTasksByWeek();
 };
 
+const getCurrentUserId = async () => {
+  const user = await userServices.getUser();
+  currentId.value = user.id;
+};
 // Khi component vừa mount
 onMounted(async () => {
   await loadAllWeeks();
@@ -363,6 +367,7 @@ onMounted(async () => {
   await loadAllStaffs();
   await loadAllFolders();
   await loadAllForms();
+  await getCurrentUserId();
 });
 </script>
 
@@ -447,6 +452,7 @@ onMounted(async () => {
               :add-task="addTask"
               :show-date="taskIndex === 0"
               :rowspan="getTasksByDate(taskDate.date).length"
+              :user-id="currentId"
               @toggle-visibility="handleToggleVisibility"
               @delete-task="handleDeleteTask"
               @task-updated="handleTaskUpdated"

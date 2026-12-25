@@ -1,6 +1,8 @@
 <script setup>
-import { computed, ref, onMounted } from "vue";
+import { computed, ref, onMounted, watch } from "vue";
 import { maintenanceServices } from "@/services/maintenanceServices";
+import MaintenanceFolderList from "@/components/maintenanceFolderList.vue";
+import { MagicString } from "vue/compiler-sfc";
 
 // Load cac folder cha va con cho phan sidebar trai
 const allFolders = ref([]);
@@ -13,7 +15,19 @@ const questions = ref([]);
 const formError = ref("");
 const formSuccess = ref("");
 const isSaving = ref(false);
+const submissionCounts = ref({
+  parentCounts: {},
+  childCounts: {},
+});
 
+const month = ref("1");
+const form_data = ref(null);
+const isAddFolderBoxOpen = ref(false);
+const isAddChildOpen = ref(false);
+const folder_name = ref("");
+const selectedStorageParentId = ref("");
+const msg_create_folder_success = ref("");
+const selectedFolderId = ref(null);
 const childFolders = computed(() =>
   allFolders.value.filter(
     (folder) => folder.parent_id === selectedParentId.value,
@@ -22,6 +36,16 @@ const childFolders = computed(() =>
 
 const loadFolders = async () => {
   allFolders.value = await maintenanceServices.getAllFolders();
+};
+
+const loadSubmissionCounts = async () => {
+  submissionCounts.value =
+    await maintenanceServices.getSubmissionCountsByFolder();
+};
+
+const refreshFolderData = async () => {
+  await Promise.all([loadFolders(), loadSubmissionCounts()]);
+  separate();
 };
 // Ham phan nhom
 const separate = () => {
@@ -87,10 +111,7 @@ const validateForm = () => {
       return `Vui lòng chọn kiểu trả lời ở bước ${index + 1}.`;
     }
 
-    if (
-      question.answer_type === "radio" &&
-      !question.options.trim()
-    ) {
+    if (question.answer_type === "radio" && !question.options.trim()) {
       return `Vui lòng nhập các lựa chọn ở bước ${index + 1}.`;
     }
   }
@@ -124,12 +145,11 @@ const submitForm = async () => {
       description: question.description.trim() || null,
       answer_type: question.answer_type,
       options:
-        question.answer_type === "radio"
-          ? question.options.trim()
-          : null,
+        question.answer_type === "radio" ? question.options.trim() : null,
     }));
 
     await maintenanceServices.createFormQuestions(questionRows);
+    await loadSubmissionCounts();
 
     formSuccess.value = "Tạo biểu mẫu bảo trì thành công.";
     formName.value = "";
@@ -138,24 +158,141 @@ const submitForm = async () => {
     questions.value = [createQuestion()];
   } catch (error) {
     console.error("Lỗi tạo biểu mẫu bảo trì:", error);
-    formError.value =
-      error?.message || "Không thể tạo biểu mẫu bảo trì.";
+    formError.value = error?.message || "Không thể tạo biểu mẫu bảo trì.";
   } finally {
     isSaving.value = false;
   }
 };
 
+const loadFormDependOnMonth = async (id) => {
+  form_data.value = await maintenanceServices.getFormOfMonth(month.value, id);
+  selectedFolderId.value = id;
+};
+
 onMounted(async () => {
   try {
-    await loadFolders();
-    separate();
+    await refreshFolderData();
     addQuestion();
   } catch (error) {
     console.error("Lỗi tải thư mục bảo trì:", error);
-    formError.value =
-      error?.message || "Không thể tải danh sách thư mục.";
+    formError.value = error?.message || "Không thể tải danh sách thư mục.";
   }
 });
+
+const addFolder = () => {
+  isAddFolderBoxOpen.value = true;
+  folder_name.value = "";
+  msg_create_folder_success.value = "";
+  selectedStorageParentId.value = "";
+};
+
+const addChildFolder = () => {
+  isAddFolderBoxOpen.value = true;
+  isAddChildOpen.value = true;
+  folder_name.value = "";
+  msg_create_folder_success.value = "";
+  selectedStorageParentId.value = "";
+};
+
+const createFolder = async () => {
+  const data = {
+    name: folder_name.value,
+    parent_id: selectedStorageParentId.value || null,
+  };
+  await maintenanceServices.createFolder(data);
+  await refreshFolderData();
+  msg_create_folder_success.value = "Tạo folder thành công";
+};
+
+const notifyFolderDeleteResult = (message, type = "success") => {
+  const toast = globalThis.showCustomToast;
+  if (typeof toast === "function") {
+    toast(message, type);
+  } else if (type === "success") {
+    formSuccess.value = message;
+  } else {
+    formError.value = message;
+  }
+};
+
+const handleDeleteChildFolder = async (_parent, child) => {
+  if (!child?.id) return;
+
+  const confirmed = window.confirm(
+    `Xóa thư mục con "${child.name}"?\nThao tác này sẽ xóa các phiếu, câu hỏi và biểu mẫu thuộc thư mục con.`,
+  );
+  if (!confirmed) return;
+
+  try {
+    const result = await maintenanceServices.deleteMaintenanceFolder(
+      child.id,
+      "child",
+    );
+    await refreshFolderData();
+
+    if (result?.storageCleanup?.error) {
+      notifyFolderDeleteResult(
+        "Đã xóa dữ liệu thư mục con. Dọn file Storage chưa hoàn tất.",
+        "error",
+      );
+    } else {
+      notifyFolderDeleteResult(
+        `Đã xóa thư mục con "${child.name}" thành công.`,
+        "success",
+      );
+    }
+  } catch (error) {
+    console.error("Lỗi xóa thư mục con bảo trì:", error);
+    notifyFolderDeleteResult(
+      error?.message || "Không thể xóa thư mục con bảo trì.",
+      "error",
+    );
+  }
+};
+
+const handleDeleteParentFolder = async (parent) => {
+  if (!parent?.id) return;
+
+  const confirmed = window.confirm(
+    `Xóa thư mục cha "${parent.name}" và toàn bộ thư mục con?\nThao tác này sẽ xóa các phiếu, câu hỏi và biểu mẫu liên quan.`,
+  );
+  if (!confirmed) return;
+
+  try {
+    const result = await maintenanceServices.deleteMaintenanceFolder(
+      parent.id,
+      "parent",
+    );
+    await refreshFolderData();
+
+    if (result?.storageCleanup?.error) {
+      notifyFolderDeleteResult(
+        "Đã xóa dữ liệu thư mục cha. Dọn file Storage chưa hoàn tất.",
+        "error",
+      );
+    } else {
+      notifyFolderDeleteResult(
+        `Đã xóa thư mục cha "${parent.name}" và thư mục con thành công.`,
+        "success",
+      );
+    }
+  } catch (error) {
+    console.error("Lỗi xóa thư mục cha bảo trì:", error);
+    notifyFolderDeleteResult(
+      error?.message || "Không thể xóa thư mục cha bảo trì.",
+      "error",
+    );
+  }
+};
+
+const folderName = computed(() => {
+  const folder = allFolders.value.find((folder) => {
+    return folder.id == selectedFolderId.value;
+  });
+
+  return folder ? folder.name : "";
+});
+console.log(folderName.value);
 </script>
 
 <template>
@@ -170,19 +307,13 @@ onMounted(async () => {
       </header>
 
       <div class="folders">
-        <div v-for="folder in rootFolders" :key="folder.id">
-          <div class="folder_parent">
-            <i class="fa-solid fa-folder"></i> {{ folder.name }}
-          </div>
-
-          <div
-            v-for="child in folder.children"
-            :key="child.id"
-            class="folder_child"
-          >
-            <i class="fa-solid fa-folder"></i> {{ child.name }}
-          </div>
-        </div>
+        <MaintenanceFolderList
+          :root-folders="rootFolders"
+          :submission-counts="submissionCounts"
+          @delete-parent="handleDeleteParentFolder"
+          @delete-child="handleDeleteChildFolder"
+          @selected-folder-id="loadFormDependOnMonth"
+        />
       </div>
     </aside>
     <div class="right">
@@ -209,10 +340,7 @@ onMounted(async () => {
 
           <div class="form-group">
             <label>THƯ MỤC CHỈ ĐỊNH LƯU TRỮ</label>
-            <select
-              v-model="selectedParentId"
-              @change="onParentFolderChange"
-            >
+            <select v-model="selectedParentId" @change="onParentFolderChange">
               <option value="">Chọn thư mục cha</option>
               <option
                 v-for="folder in rootFolders"
@@ -226,10 +354,7 @@ onMounted(async () => {
 
           <div class="form-group">
             <label>THƯ MỤC CON LƯU TRỮ</label>
-            <select
-              v-model="selectedChildId"
-              :disabled="!selectedParentId"
-            >
+            <select v-model="selectedChildId" :disabled="!selectedParentId">
               <option value="">Không chọn (dùng thư mục cha)</option>
               <option
                 v-for="folder in childFolders"
@@ -316,8 +441,8 @@ onMounted(async () => {
             </h3>
           </div>
 
-          <div class="library-list">
-            <div v-for="form in mockForms" :key="form.id" class="library-item">
+          <!-- <div class="library-list">
+            <div v-for="form in " :key="form.id" class="library-item">
               <div class="library-info">
                 <strong>{{ form.name }}</strong>
                 <small>{{ form.folder }}</small>
@@ -328,7 +453,7 @@ onMounted(async () => {
                 <button class="btn-delete">Xóa</button>
               </div>
             </div>
-          </div>
+          </div> -->
         </aside>
       </div>
 
@@ -338,15 +463,24 @@ onMounted(async () => {
           <h3>
             <i class="fa-solid fa-folder-open"></i>
             Các phiếu đã nộp trong thư mục:
-            <span>Hệ điện</span>
+            <span>{{ folderName }}</span>
           </h3>
 
           <div class="submitted-actions">
             <button>▤ Tải PDF hàng loạt</button>
-            <select>
-              <option>Tháng 12</option>
-              <option>Tháng 11</option>
-              <option>Tháng 10</option>
+            <select v-model="month" @change="loadFormDependOnMonth">
+              <option value="1">Tháng 1</option>
+              <option value="2">Tháng 2</option>
+              <option value="3">Tháng 3</option>
+              <option value="4">Tháng 4</option>
+              <option value="5">Tháng 5</option>
+              <option value="6">Tháng 6</option>
+              <option value="7">Tháng 7</option>
+              <option value="9">Tháng 8</option>
+              <option value="8">Tháng 9</option>
+              <option value="10">Tháng 10</option>
+              <option value="11">Tháng 11</option>
+              <option value="12">Tháng 12</option>
             </select>
           </div>
         </div>
@@ -355,9 +489,176 @@ onMounted(async () => {
       </section>
     </div>
   </main>
+
+  <!--Box Tao folder -->
+  <Teleport to="body">
+    <div
+      v-show="isAddFolderBoxOpen"
+      class="overlay"
+      @click="isAddFolderBoxOpen = false"
+    ></div>
+
+    <div v-show="isAddFolderBoxOpen" class="addFolderBox">
+      <button
+        type="button"
+        class="close-folder-box"
+        aria-label="Đóng hộp thêm thư mục"
+        @click="isAddFolderBoxOpen = false"
+      >
+        ×
+      </button>
+      <h2>Nhập tên thư mục</h2>
+      <input
+        v-model="folder_name"
+        type="text"
+        class="folderName"
+        placeholder="THƯ MỤC A"
+        required
+      />
+
+      <select v-show="isAddChildOpen" v-model="selectedStorageParentId">
+        <option value="">Chọn thư mục cha</option>
+        <option
+          v-for="folder in rootFolders"
+          :key="folder.id"
+          :value="folder.id"
+        >
+          {{ folder.name }}
+        </option>
+      </select>
+      <div class="btn-actions">
+        <button
+          type="button"
+          class="cancle"
+          aria-label="Hủy tạo thư mục"
+          @click="isAddFolderBoxOpen = false"
+        >
+          Hủy
+        </button>
+        <button
+          type="button"
+          class="createFolder"
+          aria-label="Tạo thư mục"
+          @click="createFolder"
+        >
+          Tạo
+        </button>
+      </div>
+
+      <h3
+        style="text-align: center; color: green"
+        v-if="msg_create_folder_success"
+        class="message"
+      >
+        {{ msg_create_folder_success }}
+      </h3>
+    </div>
+  </Teleport>
 </template>
 
 <style scoped>
+/* Lớp phủ nền */
+.overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(15, 23, 42, 0.55);
+  backdrop-filter: blur(3px);
+  z-index: 9998;
+}
+
+/* Hộp thêm thư mục */
+.addFolderBox {
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+
+  width: min(450px, calc(100% - 32px));
+  padding: 28px;
+
+  background: var(--card-bg, #ffffff);
+  color: var(--text-color, #1e293b);
+
+  border: 1px solid var(--border-color, #e2e8f0);
+  border-radius: 14px;
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.2);
+
+  z-index: 9999;
+}
+
+.btn-actions {
+  display: flex;
+  justify-content: end;
+  gap: 10px;
+}
+
+.createFolder {
+  width: 60px;
+  height: 30px;
+  cursor: pointer;
+  background-color: var(--color-primary);
+  color: white;
+  border: none;
+  outline: none;
+  border-radius: 5px;
+}
+
+.cancle {
+  width: 60px;
+  height: 30px;
+  cursor: pointer;
+  background: var(--color-bg-mute);
+  color: var(--color-text-light);
+  border: none;
+  outline: none;
+  border-radius: 5px;
+}
+.createFolder:hover {
+  background: var(--color-primary-dark);
+}
+.close-folder-box {
+  position: absolute;
+  top: -6px;
+  right: 6px;
+  background: none;
+  color: red;
+  outline: none;
+  border: none;
+  font-size: 38px;
+  cursor: pointer;
+}
+
+/* Tiêu đề */
+.addFolderBox h2 {
+  font-size: 21px;
+  font-weight: 700;
+  margin-bottom: 20px;
+  color: black;
+}
+
+/* Input và Select */
+.addFolderBox input,
+.addFolderBox select {
+  width: 100%;
+  padding: 12px 14px;
+  margin-bottom: 14px;
+
+  border: 1px solid var(--border-color, #cbd5e1);
+  border-radius: 8px;
+
+  background: var(--input-bg, #ffffff);
+  color: var(--text-color, #1e293b);
+
+  font-size: 14px;
+  outline: none;
+  box-sizing: border-box;
+}
+
+.addFolderBox input:focus,
+.addFolderBox select:focus {
+  border-color: #0284c7;
+  box-shadow: 0 0 0 3px rgba(2, 132, 199, 0.12);
+}
 .left-sidebar {
   padding: 1.25rem;
   background-color: var(--color-bg);
@@ -412,61 +713,6 @@ onMounted(async () => {
   color: #ffffff;
 }
 
-/* ---- Danh sách thư mục (có thanh cuộn riêng) ---- */
-.folders {
-  display: flex;
-  flex-direction: column;
-  gap: 0.15rem;
-  max-height: 60vh;
-  overflow-y: auto;
-  padding-right: 0.25rem;
-}
-
-.folder_parent,
-.folder_child {
-  display: flex;
-  align-items: center;
-  gap: 0.6rem;
-  padding: 0.5rem 0.75rem;
-  border-radius: var(--radius-sm);
-  border-left: 3px solid transparent;
-  color: var(--color-text);
-  cursor: pointer;
-  transition: background-color var(--transition-fast);
-}
-
-.folder_parent:hover,
-.folder_child:hover {
-  background-color: var(--color-bg-mute);
-}
-
-/* Thư mục cha: chữ đậm, icon vàng cam */
-.folder_parent {
-  margin-top: 0.35rem;
-  font-weight: 700;
-}
-.folder_parent i {
-  color: var(--color-warning);
-}
-
-/* Thư mục con: thụt vào, chữ nhạt hơn, icon xanh */
-.folder_child {
-  margin-left: 1.5rem;
-  font-size: 0.9rem;
-  font-weight: 500;
-  color: var(--color-text-light);
-}
-.folder_child i {
-  color: var(--color-primary);
-}
-
-/* Thư mục đang chọn (xem lưu ý bên dưới) */
-.folder_parent.active,
-.folder_child.active {
-  background-color: var(--color-tertiary);
-  border-left-color: var(--color-primary);
-  color: var(--color-primary-dark);
-}
 /* ---- Khung bên phải: xếp dọc (top-content, rồi phiếu đã nộp) ---- */
 .right {
   flex: 1;

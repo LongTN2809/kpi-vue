@@ -1,51 +1,206 @@
-import { supabase } from '@/lib/supabase'
+import { supabase } from "@/lib/supabase";
 export const maintenanceServices = {
-    async getAllFolders() {
-        const { data, error } = await supabase
-            .from('maintenance_folders')
-            .select('id, name, parent_id')
+  async deleteMaintenanceFolder(folderId, folderType) {
+    const isParent = folderType === "parent";
+    const functionName = isParent
+      ? "delete_maintenance_parent_folder"
+      : "delete_maintenance_child_folder";
 
-        if (error) throw error
-        return data
-    },
+    const { data, error } = await supabase.rpc(functionName, {
+      p_folder_id: folderId,
+    });
 
-    async getAllForms() {
-        const { data, error } = await supabase
-            .from('maintenance_forms')
-            .select('*')
+    if (error) throw error;
 
-        if (error) throw error
+    const urls = Array.isArray(data?.storage_urls) ? data.storage_urls : [];
+    const storagePaths = [
+      ...new Set(
+        urls
+          .flatMap((url) => String(url).split(/\r?\n/))
+          .map((url) => this.getTaskEvidencePath(url))
+          .filter(Boolean),
+      ),
+    ];
 
-        return data
-    },
+    if (storagePaths.length === 0) {
+      return { ...data, storageCleanup: null };
+    }
 
-    async getFormQuestions(formId) {
-        const { data, error } = await supabase
-            .from('form_questions')
-            .select('id, step_order, question_title, description, answer_type, options')
-            .eq('form_id', formId)
-            .order('step_order', { ascending: true })
+    const { data: removed, error: storageError } = await supabase.storage
+      .from("task-evidence")
+      .remove(storagePaths);
 
-        if (error) throw error
-        return data
-    },
+    return {
+      ...data,
+      storageCleanup: {
+        removed: removed || [],
+        error: storageError,
+      },
+    };
+  },
 
-    async createForm(form) {
-        const { data, error } = await supabase
-            .from('maintenance_forms')
-            .insert(form)
-            .select('id')
-            .single()
+  getTaskEvidencePath(url) {
+    const value = String(url || "").trim();
+    if (!value) return null;
 
-        if (error) throw error
-        return data
-    },
+    try {
+      const parsed = new URL(value);
+      const marker = "/task-evidence/";
+      const markerIndex = parsed.pathname.indexOf(marker);
+      if (markerIndex >= 0) {
+        return decodeURIComponent(
+          parsed.pathname.slice(markerIndex + marker.length),
+        );
+      }
+    } catch {
+      // URL thuần không có scheme vẫn có thể là đường dẫn Storage.
+    }
 
-    async createFormQuestions(questions) {
-        const { error } = await supabase
-            .from('form_questions')
-            .insert(questions)
+    if (value.includes("/task-evidence/")) {
+      const path = value.split("/task-evidence/")[1].split(/[?#]/)[0];
+      return decodeURIComponent(path);
+    }
 
-        if (error) throw error
-    },
-}
+    return /^[^/?#]+\/maintenance\/[^?#]+$/.test(value) ? value : null;
+  },
+  async createFolder(data) {
+    const { error } = await supabase.from("maintenance_folders").insert(data);
+
+    if (error) throw error;
+  },
+  async getAllFolders() {
+    const { data, error } = await supabase
+      .from("maintenance_folders")
+      .select("id, name, parent_id");
+
+    if (error) throw error;
+    return data;
+  },
+
+  async getAllForms() {
+    const { data, error } = await supabase
+      .from("maintenance_forms")
+      .select("*");
+
+    if (error) throw error;
+
+    return data;
+  },
+
+  async getSubmissionCountsByFolder() {
+    const { data, error } = await supabase
+      .from("form_submissions")
+      .select("maintenance_forms(folder_id, sub_folder_id)");
+
+    if (error) throw error;
+
+    const parentCounts = {};
+    const childCounts = {};
+
+    for (const submission of data || []) {
+      const form = Array.isArray(submission.maintenance_forms)
+        ? submission.maintenance_forms[0]
+        : submission.maintenance_forms;
+      if (!form) continue;
+
+      if (form.folder_id != null) {
+        parentCounts[form.folder_id] = (parentCounts[form.folder_id] || 0) + 1;
+      }
+
+      if (form.sub_folder_id != null) {
+        childCounts[form.sub_folder_id] =
+          (childCounts[form.sub_folder_id] || 0) + 1;
+      }
+    }
+
+    return { parentCounts, childCounts };
+  },
+
+  async getFormQuestions(formId) {
+    const { data, error } = await supabase
+      .from("form_questions")
+      .select(
+        "id, step_order, question_title, description, answer_type, options",
+      )
+      .eq("form_id", formId)
+      .order("step_order", { ascending: true });
+
+    if (error) throw error;
+    return data;
+  },
+
+  async createForm(form) {
+    const { data, error } = await supabase
+      .from("maintenance_forms")
+      .insert(form)
+      .select("id")
+      .single();
+
+    if (error) throw error;
+    return data;
+  },
+
+  async createFormQuestions(questions) {
+    const { error } = await supabase.from("form_questions").insert(questions);
+
+    if (error) throw error;
+  },
+
+  async uploadMaintenanceImage(file, taskId, kind) {
+    const fileExtension = file.name.split(".").pop()?.toLowerCase() || "png";
+    const filePath = `${taskId}/maintenance/${kind}-${Date.now()}.${fileExtension}`;
+
+    const { error: uploadError } = await supabase.storage
+      .from("task-evidence")
+      .upload(filePath, file);
+
+    if (uploadError) throw uploadError;
+
+    const { data, error: urlError } = await supabase.storage
+      .from("task-evidence")
+      .createSignedUrl(filePath, 60 * 60 * 24 * 7);
+
+    if (urlError) throw urlError;
+    return data.signedUrl;
+  },
+
+  async createFormSubmission(submission) {
+    const { data, error } = await supabase
+      .from("form_submissions")
+      .insert(submission)
+      .select()
+      .single();
+
+    if (error) throw error;
+    return data;
+  },
+  async getFormOfMonth(selectedMonth, folderId) {
+    const year = new Date().getFullYear();
+    const month = Number(selectedMonth);
+
+    const startDate = new Date(year, month - 1, 1).toISOString();
+    const endDate = new Date(year, month, 1).toISOString();
+
+    const { data, count, error } = await supabase
+      .from("form_submissions")
+      .select(
+        `
+      *,
+      users (
+        display_name
+      )
+    `,
+        { count: "exact" },
+      ) // <-- Join sang bảng users lấy cột display_name
+      .gte("submitted_at", startDate)
+      .lt("submitted_at", endDate)
+      .order("submitted_at", { ascending: false });
+
+    if (error) {
+      console.error("Lỗi lấy dữ liệu:", error);
+      return { forms: [], total: 0 };
+    }
+
+    return { forms: data, total: count };
+  },
+};
